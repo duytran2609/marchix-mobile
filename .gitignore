@@ -20,3 +20,6 @@ GoogleService-Info.plist
 *.p12
 *.key
 *.pem
+/output/
+/.playwright-cli/
+/.firebase-review-*.json
