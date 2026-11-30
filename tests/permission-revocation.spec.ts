@@ -73,7 +73,7 @@ test('Người giao việc có thể nhận việc để duyệt sau khi đượ
     await expect(ready).toBeVisible();
     await ready.click();
     await expect(page.getByRole('dialog', { name: 'Chi tiết phê duyệt công việc' })
-      .getByRole('button', { name: 'Duyệt', exact: true })).toBeVisible();
+      .getByRole('button', { name: 'Phê duyệt', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Đóng chi tiết phê duyệt' }).click();
     await setGrant(admin, 'Duyệt công việc', false);
     await expect(ready).toHaveCount(0);
