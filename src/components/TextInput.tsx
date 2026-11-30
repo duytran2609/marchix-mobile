@@ -2,8 +2,8 @@ import { useState, type ComponentProps, type ReactNode } from 'react';
 import { StyleSheet, Text, TextInput as NativeTextInput, View } from 'react-native';
 import { metadataValueStyle, useTheme } from '../theme/theme';
 
-export function TextInput({ style, onChangeText, maxLength = 250, accessory, numeric, ...props }:
-  ComponentProps<typeof NativeTextInput> & { accessory?: ReactNode; numeric?: boolean }) {
+export function TextInput({ style, onChangeText, maxLength = 250, accessory, numeric, hideCounter, ...props }:
+  ComponentProps<typeof NativeTextInput> & { accessory?: ReactNode; numeric?: boolean; hideCounter?: boolean }) {
   const { colors } = useTheme();
   const [uncontrolledLength, setUncontrolledLength] = useState(props.defaultValue?.length ?? 0);
   const length = props.value?.length ?? uncontrolledLength;
@@ -29,7 +29,7 @@ export function TextInput({ style, onChangeText, maxLength = 250, accessory, num
         }} />
       {accessory}
     </View>
-    {limit !== undefined && <Text style={[styles.counter, { color: colors.muted }]}>{length}/{limit}</Text>}
+    {limit !== undefined && !hideCounter && <Text style={[styles.counter, { color: colors.muted }]}>{length}/{limit}</Text>}
   </View>;
 }
 

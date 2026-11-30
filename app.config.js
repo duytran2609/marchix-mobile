@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const net = require('node:net');
 const path = require('node:path');
-const { withAndroidManifest, withDangerousMod, withGradleProperties } = require('expo/config-plugins');
+const { withAndroidManifest, withAppBuildGradle, withDangerousMod, withGradleProperties } = require('expo/config-plugins');
 
 // Opt-in simulator preparation only; existing Android/Pilot config is unchanged.
 const iosSimulator = process.env.MARCHIX_IOS_SIMULATOR === '1';
@@ -36,6 +36,36 @@ plugins.push(config => withGradleProperties(config, mod => {
   } else {
     mod.modResults.push({ type: 'property', key, value: sharedCpp });
   }
+  return mod;
+}));
+
+// Windows: hash long CMake object paths so codegen objects stay under MAX_PATH (260).
+// Pilot: release APKs must be signed with the dedicated Pilot key whose SHA-1 is registered for
+// Google Sign-In. The key lives outside the repo; MARCHIX_ANDROID_SIGNING_PROPERTIES points to it.
+const marchixGradleMarker = '// @marchix-native-build';
+plugins.push(config => withAppBuildGradle(config, mod => {
+  if (mod.modResults.contents.includes(marchixGradleMarker)) return mod;
+  mod.modResults.contents += `
+${marchixGradleMarker}
+android.defaultConfig.externalNativeBuild.cmake.arguments('-DCMAKE_OBJECT_PATH_MAX=240')
+${pilot ? `def marchixSigningPath = System.getenv('MARCHIX_ANDROID_SIGNING_PROPERTIES')
+if (marchixSigningPath) {
+    def marchixSigning = new Properties()
+    file(marchixSigningPath).withInputStream { marchixSigning.load(it) }
+    android.signingConfigs.create('marchixPilot') {
+        storeFile file(marchixSigning.getProperty('storeFile'))
+        storePassword marchixSigning.getProperty('storePassword')
+        keyAlias marchixSigning.getProperty('keyAlias')
+        keyPassword marchixSigning.getProperty('keyPassword')
+    }
+    android.buildTypes.release.signingConfig android.signingConfigs.marchixPilot
+}
+gradle.taskGraph.whenReady { graph ->
+    if (!marchixSigningPath && graph.allTasks.any { it.name.toLowerCase().contains('release') }) {
+        throw new GradleException('Pilot release needs MARCHIX_ANDROID_SIGNING_PROPERTIES (dedicated Pilot signing key).')
+    }
+}
+` : ''}`;
   return mod;
 }));
 
@@ -77,12 +107,12 @@ module.exports = {
   name: 'MarHub',
   slug: iosSimulator ? 'duy-tran' : 'marchix-mobile',
   ...(iosSimulator ? { owner: 'duytran2609s-team' } : {}),
-  version: pilot ? '0.6.8' : '0.4.0',
+  version: pilot ? '0.7.0' : '0.4.0',
   orientation: 'portrait',
   userInterfaceStyle: 'automatic',
   icon: appIcon,
   android: { package: id, ...(googleServicesFile ? { googleServicesFile } : {}),
-    ...(pilot ? { versionCode: 19, allowBackup: false } : lanApk ? { versionCode: 5 } : {}) },
+    ...(pilot ? { versionCode: 21, allowBackup: false } : lanApk ? { versionCode: 5 } : {}) },
   ios: { bundleIdentifier: id, supportsTablet: false },
   web: { favicon: appIcon },
   ...(easProjectId ? { extra: {

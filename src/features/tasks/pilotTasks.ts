@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore';
 import type { DocumentData, DocumentReference } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
+import { base64ToBytes, bytesToBase64 } from '../../utils/base64';
 import { taskChangeNotices } from '../../../functions/taskChangeNotices';
 import { taskReviewNotice } from '../../../functions/taskReviewNotice';
 import { auth, db, taskAssignmentEnabled, taskFunctions } from '../../services/firebase/firebase';
@@ -63,7 +64,7 @@ const maxFileSize = 5 * 1024 * 1024;
 
 function uploadBytes(attachments: AttachmentUpload[], copies = 1) {
   const files = attachments.map(({ name, type, base64 }) => ({
-    name, type, bytes: Bytes.fromBase64String(base64).toUint8Array(),
+    name, type, bytes: base64ToBytes(base64),
   }));
   if (files.length > 5 || files.some(file => file.bytes.length > maxFileSize) ||
       files.reduce((sum, file) => sum + file.bytes.length, 0) * copies > 8 * 1024 * 1024) {
@@ -353,5 +354,5 @@ export async function pilotDownload(input: { taskId: string; fileId: string }) {
     length += part.length;
   }
   if (length !== bytes.length) throw new Error('Tệp đính kèm chưa đầy đủ.');
-  return { data: { base64: Bytes.fromUint8Array(bytes).toBase64() } };
+  return { data: { base64: bytesToBase64(bytes) } };
 }

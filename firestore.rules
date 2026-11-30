@@ -780,6 +780,12 @@ service cloud.firestore {
       return activeMember() && project != null
         && (attendanceAdmin() || project.get('ownerEmail', '') == email() || email() in project.get('collaborators', []));
     }
+    // Adding/deleting library images and files: admin, project owner, or members listed in fileEditors.
+    function projectFileEditor(projectId) {
+      let project = get(/databases/$(database)/documents/projects/$(projectId)).data;
+      return projectDiscussionAccess(projectId)
+        && (attendanceAdmin() || project.get('ownerEmail', '') == email() || email() in project.get('fileEditors', []));
+    }
     function projectDiscussionManager(projectId) {
       return projectDiscussionAccess(projectId)
         && (attendanceAdmin() || get(/databases/$(database)/documents/projects/$(projectId)).data.get('ownerEmail', '') == email());
@@ -841,8 +847,9 @@ service cloud.firestore {
         && (projectAdmin() || (request.resource.data.ownerEmail == resource.data.get('ownerEmail', '')
           && request.resource.data.owner == resource.data.get('owner', '')));
       allow update: if projectAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['collaborators'])
-        && request.resource.data.collaborators is list && request.resource.data.collaborators.size() <= 50;
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['collaborators', 'fileEditors'])
+        && request.resource.data.get('collaborators', []) is list && request.resource.data.get('collaborators', []).size() <= 50
+        && request.resource.data.get('fileEditors', []) is list && request.resource.data.get('fileEditors', []).size() <= 50;
 
       function projectFolderPath(path) {
         return boundedText(path, 500) && path.matches('^[^/]+(/[^/]+)*$')
@@ -867,7 +874,7 @@ service cloud.firestore {
 
       match /folders/{folderId} {
         allow read: if projectDiscussionAccess(id);
-        allow create: if projectDiscussionAccess(id) && folderId.matches('^[a-f0-9]{20}$')
+        allow create: if projectFileEditor(id) && folderId.matches('^[a-f0-9]{20}$')
           && request.resource.data.keys().hasOnly(['path', 'createdBy', 'createdAt'])
           && projectFolderPath(request.resource.data.path)
           && request.resource.data.createdBy == email() && request.resource.data.createdAt == request.time;
@@ -882,13 +889,14 @@ service cloud.firestore {
             && data.createdBy == email() && data.createdAt == request.time;
         }
         allow read: if projectDiscussionAccess(id);
-        allow create: if projectDiscussionAccess(id) && validLibraryEntry(request.resource.data)
+        allow create: if (projectFileEditor(id) || (projectDiscussionAccess(id) && request.resource.data.folderPath == 'Trao đổi'))
+          && validLibraryEntry(request.resource.data)
           && projectFolderPath(request.resource.data.folderPath) && request.resource.data.updatedAt == request.time;
-        allow update: if projectDiscussionAccess(id) && (projectAdmin() || resource.data.createdBy == email())
+        allow update: if projectFileEditor(id) && (projectAdmin() || resource.data.createdBy == email())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['folderPath', 'updatedAt'])
           && projectFolderPath(request.resource.data.folderPath) && request.resource.data.updatedAt == request.time;
         // Discussion attachments can still reference the corresponding document in /files.
-        allow delete: if projectDiscussionAccess(id) && (projectAdmin() || resource.data.createdBy == email());
+        allow delete: if projectFileEditor(id) && (projectAdmin() || resource.data.createdBy == email());
       }
       match /posts/{postId} {
         function validPost(data) {

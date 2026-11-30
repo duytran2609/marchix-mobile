@@ -63,7 +63,7 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   label: { color: colors.ink, fontSize: 13, fontWeight: '700', textAlign: 'center' },
   arrow: { minWidth: 44, minHeight: 44, paddingHorizontal: 8, borderRadius: 9, borderWidth: 1,
     borderColor: colors.line, backgroundColor: colors.paper, justifyContent: 'center', alignItems: 'center' },
-  arrowText: { color: colors.accent, fontSize: 24, fontWeight: '700' },
+  arrowText: { color: colors.accent, fontSize: 24, fontWeight: '700', transform: [{ translateY: -4 }] },
   disabled: { opacity: 0.45 },
   pressed: { backgroundColor: colors.accentSoft },
 }));

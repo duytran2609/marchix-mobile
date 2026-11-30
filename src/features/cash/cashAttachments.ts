@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { Bytes, collection, doc, getDocFromServer, getDocsFromServer } from 'firebase/firestore';
 import type { DocumentData, DocumentReference } from 'firebase/firestore';
+import { base64ToBytes } from '../../utils/base64';
 import { db } from '../../services/firebase/firebase';
 import type { PickedAttachment } from '../tasks/taskAttachments';
 import type { TaskAttachment } from '../tasks/tasks';
@@ -25,7 +26,7 @@ export async function prepareCashFiles(picked: PickedAttachment[]) {
   const invalid = cashFileLimit(picked);
   if (invalid) throw new Error(invalid);
   return Promise.all(picked.map(async ({ name, type, size, read }) => {
-    const bytes = Bytes.fromBase64String(await read()).toUint8Array();
+    const bytes = base64ToBytes(await read());
     if (bytes.length !== size) throw new Error(`Tệp “${name}” đã thay đổi. Vui lòng chọn lại.`);
     return {
       file: { id: doc(collection(db, 'files')).id, name, type: mimePattern.test(type) ? type : binary, size },

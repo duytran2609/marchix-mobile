@@ -95,22 +95,29 @@ test('Popup chi tiết nới theo nội dung rồi cuộn trong giới hạn tab
     }
     const generalHeight = await height();
     const shortHeights = new Map<string, number>();
-    for (const name of ['Mô tả', 'Trao đổi & tài liệu']) {
+    // Description and discussion frames grow with their content, then scroll inside a fully visible frame.
+    const frames = { 'Mô tả': 'task-description-scroll', 'Trao đổi & tài liệu': 'discussion-history-scroll' } as const;
+    for (const [name, frameId] of Object.entries(frames)) {
       await tab(name).click();
       await expect.poll(height).toBeLessThan(generalHeight);
       shortHeights.set(name, await height());
-      expect(await content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+      const frame = dialog.getByTestId(frameId);
+      expect(await frame.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
     }
 
     await update(36);
-    for (const name of ['Mô tả', 'Trao đổi & tài liệu']) {
+    for (const [name, frameId] of Object.entries(frames)) {
       await tab(name).click();
       await expect.poll(height).toBeCloseTo(generalHeight, 0);
       expect(await height()).toBeGreaterThan(shortHeights.get(name)!);
-      await expect.poll(() => content.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(40);
+      const frame = dialog.getByTestId(frameId);
+      await expect.poll(() => frame.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(40);
+      const frameBottom = await frame.evaluate(element => element.parentElement!.getBoundingClientRect().bottom);
+      const dialogBottom = await dialog.evaluate(element => element.getBoundingClientRect().bottom);
+      expect(frameBottom).toBeLessThan(dialogBottom);
       const tabY = (await tab(name).boundingBox())!.y;
-      await content.evaluate(element => { element.scrollTop = element.scrollHeight; });
-      await expect.poll(() => content.evaluate(element => element.scrollTop)).toBeGreaterThan(40);
+      await frame.evaluate(element => { element.scrollTop = element.scrollHeight; });
+      await expect.poll(() => frame.evaluate(element => element.scrollTop)).toBeGreaterThan(40);
       expect((await tab(name).boundingBox())!.y).toBeCloseTo(tabY);
     }
 
@@ -120,10 +127,11 @@ test('Popup chi tiết nới theo nội dung rồi cuộn trong giới hạn tab
     const saveProgress = content.getByRole('button', { name: 'Lưu tiến độ', exact: true });
     await saveProgress.scrollIntoViewIfNeeded();
     await expect(saveProgress).toBeInViewport();
+    // The progress input and its save button share one row.
     const followsProgressInput = await saveProgress.evaluate(button => {
       const field = button.previousElementSibling;
       return !!field?.querySelector('input[aria-label="Tiến độ (%)"]') &&
-        button.getBoundingClientRect().top >= field.getBoundingClientRect().bottom;
+        button.getBoundingClientRect().left >= field.getBoundingClientRect().right;
     });
     expect(followsProgressInput).toBe(true);
     await expect(edit).toBeInViewport();
@@ -196,7 +204,7 @@ test('Tệp ở lại trong bản nháp đến khi gửi trao đổi công việ
     await page.getByRole('button', { name: `Mở công việc: ${id}`, exact: true }).click();
     const detail = page.getByRole('dialog', { name: 'Chi tiết công việc', exact: true });
     await detail.getByRole('button', { name: 'Trao đổi & tài liệu', exact: true }).click();
-    const history = detail.getByTestId('task-detail-scroll');
+    const history = detail.getByTestId('task-detail-pane');
     const input = detail.getByRole('textbox', { name: 'Nội dung trao đổi' });
     const send = detail.getByRole('button', { name: 'Gửi trao đổi', exact: true });
     const pick = async (...files: ReturnType<typeof file>[]) => {
@@ -309,7 +317,7 @@ test('Người giao trả lời ngay dưới trao đổi gốc', async ({ page, 
     }
     const compose = page.getByRole('textbox', { name: 'Nội dung trao đổi' });
     const send = page.getByRole('button', { name: 'Gửi trao đổi' });
-    const history = page.getByTestId('task-detail-scroll');
+    const history = page.getByTestId('task-detail-pane');
     await expect(history.getByRole('textbox', { name: 'Nội dung trao đổi' })).toHaveCount(0);
     await expect(history.getByRole('button', { name: 'Gửi trao đổi' })).toHaveCount(0);
     const historyBox = (await history.boundingBox())!;
@@ -347,7 +355,7 @@ test('Người giao trả lời ngay dưới trao đổi gốc', async ({ page, 
     await expect(confirmation).toBeHidden();
     await expect(editedRow).toHaveCount(0);
     const originalText = sender.getByText(original, { exact: true });
-    const senderHistory = sender.getByTestId('task-detail-scroll');
+    const senderHistory = sender.getByTestId('task-detail-pane');
     const search = senderHistory.getByRole('textbox', { name: 'Tìm trong trao đổi', exact: true });
     await expect(search).toBeVisible();
     const heading = senderHistory.getByRole('heading', { name: 'Trao đổi', exact: true });
@@ -1201,7 +1209,8 @@ test('menu bên trái mở đúng mục và giữ điều hướng theo vai trò
   await expect(role).toBeVisible();
   expect((await role.boundingBox())!.y).toBeGreaterThan((await profileName.boundingBox())!.y);
   const emailLabel = page.getByText('Email liên hệ', { exact: true });
-  const emailValue = page.getByText('nhanvien@example.test', { exact: true });
+  // The login email row is always shown too, so read the contact email from its own row.
+  const emailValue = emailLabel.locator('..').getByText('nhanvien@example.test', { exact: true });
   await expect(emailValue).toBeVisible();
   const activity = page.getByText('Thời gian hoạt động', { exact: true }).locator('..');
   const activityDays = Math.floor((Date.now() - accountCreatedAt) / (24 * 60 * 60 * 1000));
@@ -1346,7 +1355,8 @@ test('menu bên trái mở đúng mục và giữ điều hướng theo vai trò
   await page.getByRole('button', { name: 'Đăng nhập với nhanvien@example.test' }).click();
   await openMenu.click();
   await drawer.getByRole('button', { name: 'Thông tin cá nhân' }).click();
-  await expect(page.getByText('nhanvien@example.test', { exact: true })).toBeVisible();
+  await expect(page.getByText('Email đăng nhập', { exact: true }).locator('..')
+    .getByText('nhanvien@example.test', { exact: true })).toBeVisible();
   await expect(avatarImage).toHaveCount(1);
 });
 
@@ -2773,7 +2783,9 @@ test('chọn nhiều người, đặt lịch và giao tệp riêng cho từng c�
     await receiverPage.getByRole('button', { name: 'Mô tả', exact: true }).click();
     const description = receiverPage.getByRole('heading', { name: 'Mô tả / Yêu cầu bàn giao' }).locator('..');
     await expect(description).toHaveCSS('border-top-width', '0px');
-    await expect(description.getByText('Mô tả cho cả hai người thực hiện.').locator('..')).toHaveCSS('border-top-width', '1px');
+    await expect(description.getByText('Mô tả cho cả hai người thực hiện.')).toBeVisible();
+    // The bordered frame wraps the description's own scroll area.
+    await expect(description.getByTestId('task-description-scroll').locator('..')).toHaveCSS('border-top-width', '1px');
     await receiverPage.getByRole('button', { name: 'Trao đổi & tài liệu', exact: true }).click();
     await expect(receiverPage.getByText('Nhắn khi có vướng mắc.')).toBeVisible();
     await expect(receiverPage.getByText('Lời nhắn khi giao việc', { exact: true })).toBeVisible();

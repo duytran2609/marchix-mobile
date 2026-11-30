@@ -36,14 +36,30 @@ async function saveToAndroidDownloads(name: string, type: string, bytes: Uint8Ar
   try {
     await source.write(bytes);
     uri = await media.createFile({ name, mimeType: type }, 'Download');
+    if (!uri) throw new Error('Không tạo được tệp trong Tải xuống.');
+    // cp throws when the copy fails; stat cannot be used on content:// URIs.
     await fs.cp(source.uri, uri);
-    if ((await fs.stat(uri)).size !== bytes.length) throw new Error('Tệp đã lưu không đủ dữ liệu.');
   } catch (error) {
     if (uri) await fs.unlink(uri).catch(() => undefined);
     throw error;
   } finally {
     await fs.unlink(source.uri).catch(() => undefined);
   }
+}
+
+// Share-sheet copies live here until the next save; deleting them right after shareAsync would break the receiving app.
+const shareFolder = () => new Directory(Paths.cache, 'attachment-share');
+
+async function shareCopy(name: string, type: string, bytes: Uint8Array) {
+  if (!await isAvailableAsync()) throw new Error('Thiết bị chưa hỗ trợ lưu tệp.');
+  const root = shareFolder();
+  if (root.exists) root.delete();
+  const folder = new Directory(root, `${Date.now()}`);
+  folder.create({ intermediates: true });
+  const destination = new File(folder, name);
+  destination.create();
+  await destination.write(bytes);
+  await shareAsync(destination.uri, { mimeType: type, dialogTitle: 'Lưu tệp đính kèm' });
 }
 
 export async function saveAttachment(file: AttachmentFile) {
@@ -67,35 +83,10 @@ export async function saveAttachment(file: AttachmentFile) {
       await saveToAndroidDownloads(name, type, file.bytes);
       return 'Đã lưu tệp vào thư mục Tải xuống.';
     } catch {
-      // A user-selected folder remains available if Android rejects the shared download.
+      // The share sheet remains available if Android rejects the Downloads write.
     }
   }
 
-  if (Platform.OS === 'android') {
-    const directory = await Directory.pickDirectoryAsync().catch((error: unknown) => {
-      if (error instanceof Error && 'code' in error && error.code === 'ERR_PICKER_CANCELLED') return;
-      throw error;
-    });
-    if (!directory) return;
-    const destination = directory.createFile(name, type);
-    try {
-      await destination.write(file.bytes);
-    } catch (error) {
-      if (destination.exists) destination.delete();
-      throw error;
-    }
-    return 'Đã lưu tệp vào thư mục đã chọn.';
-  }
-
-  if (!await isAvailableAsync()) throw new Error('Thiết bị chưa hỗ trợ lưu tệp.');
-  const folder = new Directory(Paths.cache, `attachment-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  folder.create();
-  try {
-    const destination = new File(folder, name);
-    destination.create();
-    await destination.write(file.bytes);
-    await shareAsync(destination.uri, { dialogTitle: 'Lưu tệp đính kèm' });
-  } finally {
-    folder.delete();
-  }
+  await shareCopy(name, type, file.bytes);
+  return Platform.OS === 'android' ? 'Chọn nơi lưu tệp trong bảng chia sẻ.' : undefined;
 }

@@ -24,7 +24,7 @@ import { mondayOf, suggestWeekTasks } from '../features/weekly-plan/weeklyPlan';
 import type { WorkspaceRoute } from '../navigation/workspaceRoutes';
 import { pilotMode } from '../services/firebase/firebase';
 import { useScreenStyles } from '../theme/screenStyles';
-import { createThemedStyles, lightColors, useTheme } from '../theme/theme';
+import { createThemedStyles, useTheme } from '../theme/theme';
 
 type Load<T> = T[] | 'error' | null;
 type Entry = { label: string; detail?: string; route: WorkspaceRoute };
@@ -334,13 +334,13 @@ export function OverviewScreen({
             <Text style={screen.muted}>Đã chi</Text>
           </View>
         </View>
-        <View style={styles.chart} aria-hidden>
+        {hasCashActivity && <View style={styles.chart} aria-hidden>
           {series.map(item => <View key={item.key} style={[styles.chartMonth,
             hasCashActivity && item.key === cashMonth.key && styles.monthSelected]}>
             <View style={[styles.column, { height: `${100 * item.income / maxCash}%`, backgroundColor: colors.success }]} />
             <View style={[styles.column, { height: `${100 * item.expense / maxCash}%`, backgroundColor: colors.accent }]} />
           </View>)}
-        </View>
+        </View>}
         <View style={styles.months}>
           {series.map(item => <Pressable key={item.key} accessibilityRole="button"
             accessibilityLabel={`Tháng ${Number(item.key.slice(5))}/${item.key.slice(0, 4)}`}
@@ -352,9 +352,16 @@ export function OverviewScreen({
             <Text style={item.key === cashMonth.key ? styles.link : screen.muted}>T{Number(item.key.slice(5))}</Text>
           </Pressable>)}
         </View>
-        {cashMonth.income || cashMonth.expense ? <View style={screen.choices} accessibilityLiveRegion="polite">
-          <Text style={[screen.body, screen.metadataValue]}><Text style={screen.metadataLabel}>Đã thu </Text>{vnd.format(cashMonth.income)}</Text>
-          <Text style={[screen.body, screen.metadataValue]}><Text style={screen.metadataLabel}>Đã chi </Text>{vnd.format(cashMonth.expense)}</Text>
+        {cashMonth.income || cashMonth.expense ? <View style={styles.metrics} accessibilityLiveRegion="polite">
+          {[
+            { label: 'Đã thu', value: cashMonth.income, color: colors.success },
+            { label: 'Đã chi', value: cashMonth.expense, color: colors.accent },
+          ].map(({ label, value, color }) => <View key={label} style={[styles.metricTile, styles.cashTile, { borderLeftColor: color }]}>
+            <Text>
+              <Text style={[screen.label, screen.metadataLabel]}>{label}{'\n'}</Text>
+              <Text style={styles.cashValue}>{vnd.format(value)}</Text>
+            </Text>
+          </View>)}
         </View> : <EmptyState icon="wallet" message="Chưa ghi nhận khoản đã thu hoặc đã chi trong kỳ." announce />}
         <Pressable accessibilityRole="button" style={styles.sectionAction} onPress={() => onNavigate({ screen: 'thu-chi' })}>
           <Text style={styles.sectionActionLabel}>Mở sổ Thu chi</Text>
@@ -427,7 +434,7 @@ export function OverviewScreen({
           <Text style={styles.sectionActionLabel}>Chi tiết công nợ</Text>
         </Pressable>
         {showDebt && <>
-          <View style={styles.metricTile}>
+          <View style={[styles.metricTile, styles.balanceTile]}>
             <Text style={[styles.cashValue, cashBalance < 0 && styles.attention]}>{vnd.format(cashBalance)}</Text>
             <Text style={screen.muted}>Chênh lệch 7 ngày</Text>
           </View>
@@ -456,7 +463,7 @@ export function OverviewScreen({
               <View aria-hidden style={styles.weekTrack}>
                 <View style={[styles.weekColumn, { height: `${100 * tasks.length / maxWeekTasks}%` }]} />
               </View>
-              <Text style={styles.weekLabel}>{label}</Text>
+              <Text style={[styles.weekLabel, date === today && styles.weekToday]}>{label}</Text>
               <Text style={styles.weekDate}>{formatTaskDate(date).slice(0, 5)}</Text>
             </Pressable>;
           })}
@@ -486,8 +493,9 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   inlineAction: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   sectionAction: { alignSelf: 'stretch', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10,
-    alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: lightColors.accent },
-  sectionActionLabel: { color: lightColors.onAccent, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+    alignItems: 'center', justifyContent: 'center', borderRadius: 9, borderWidth: 1, borderColor: colors.accent,
+    backgroundColor: colors.accentSoft },
+  sectionActionLabel: { color: colors.accent, fontSize: 15, fontWeight: '700', textAlign: 'center' },
   grow: { flex: 1, minWidth: 0 },
   decisionSummary: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   decisionBadge: { minWidth: 48, minHeight: 48, paddingHorizontal: 8, borderRadius: 12, backgroundColor: colors.accentSoft,
@@ -510,9 +518,11 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   warningChip: { color: colors.warning, backgroundColor: colors.warningSoft },
   cashComparison: { gap: 12, padding: 12, borderRadius: 12, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.line },
   cashLine: { gap: 6 },
+  balanceTile: { flexGrow: 0, flexBasis: 'auto' },
+  cashTile: { borderLeftWidth: 4 },
   cashHeading: { flexWrap: 'wrap' },
   cashValue: { color: colors.ink, fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  weekChart: { flexGrow: 1, gap: 3, paddingBottom: 4 },
+  weekChart: { flexGrow: 1, minWidth: '100%', gap: 3, paddingBottom: 4 },
   weekDay: { flex: 1, minWidth: 44, alignItems: 'center', gap: 3, paddingHorizontal: 2, paddingVertical: 6,
     backgroundColor: colors.background, borderWidth: 1, borderColor: colors.line, borderRadius: 9 },
   weekCount: { color: colors.ink, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
@@ -520,6 +530,7 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
     borderRadius: 4, overflow: 'hidden' },
   weekColumn: { width: '100%', backgroundColor: colors.accent, borderRadius: 4 },
   weekLabel: { color: colors.ink, fontSize: 12, fontWeight: '700' },
+  weekToday: { color: colors.accent },
   weekDate: { color: colors.muted, fontSize: 11 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 8,
     borderTopWidth: 1, borderTopColor: colors.line },

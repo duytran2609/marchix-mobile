@@ -28,6 +28,8 @@ export function ReviewDetailScreen({ task, active, needsReviewer, onBack, onRevi
   const showToast = useToast();
   const [rating, setRating] = useState<ReviewRating | ''>('');
   const [note, setNote] = useState('');
+  const [reworkRequested, setReworkRequested] = useState(false);
+  const showNote = !!rating || reworkRequested;
   const [busy, setBusy] = useState<'approve' | 'rework' | null>(null);
   const result = task.comments?.find(comment => comment.by === task.assigneeEmail && comment.at === submissionVersion(task));
   const due = task.due?.trim();
@@ -43,7 +45,7 @@ export function ReviewDetailScreen({ task, active, needsReviewer, onBack, onRevi
     try {
       await reviewTaskCompletion({ taskId: task.id, submission: submissionVersion(task), decision, rating, note });
       onReviewed();
-      showToast(decision === 'approve' ? `Đã duyệt công việc với mức đánh giá ${rating}.`
+      showToast(decision === 'approve' ? `Đã phê duyệt công việc với mức đánh giá ${rating}.`
         : 'Đã yêu cầu người thực hiện làm lại công việc.');
     } catch (err) {
       const code = err && typeof err === 'object' && 'code' in err ? err.code : null;
@@ -67,10 +69,16 @@ export function ReviewDetailScreen({ task, active, needsReviewer, onBack, onRevi
           <PopupBody contentContainerStyle={[styles.content, screenStyles.stack]}
             footer={active && taskAssignmentEnabled && (needsReviewer ? onAssignReviewer &&
               <PopupAction label="Chỉ định người duyệt" onPress={onAssignReviewer} /> : <>
-              <PopupAction label={busy === 'approve' ? 'Đang duyệt…' : 'Duyệt'} disabled={!!busy || !rating}
-                onPress={() => void decide('approve')} />
-              <PopupAction label={busy === 'rework' ? 'Đang trả lại…' : 'Trả lại'} secondary
-                disabled={!!busy || !note.trim()} onPress={() => void decide('rework')} />
+              <View style={styles.actions}>
+                <PopupAction label={busy === 'rework' ? 'Đang trả lại…' : 'Trả lại'} secondary style={styles.action}
+                  disabled={!!busy} onPress={() => {
+                    // Returning needs a reason, so reveal the note field first when it is empty.
+                    if (!note.trim()) setReworkRequested(true);
+                    else void decide('rework');
+                  }} />
+                <PopupAction label={busy === 'approve' ? 'Đang phê duyệt…' : 'Phê duyệt'} style={styles.action}
+                  disabled={!!busy || !rating} onPress={() => void decide('approve')} />
+              </View>
             </>)}>
             <View style={screenStyles.panel}>
               <Text accessibilityRole="header" style={screenStyles.heading}>{task.title}</Text>
@@ -110,10 +118,17 @@ export function ReviewDetailScreen({ task, active, needsReviewer, onBack, onRevi
                     </Pressable>
                   ))}
                 </View>
-                <FieldLabel style={screenStyles.label} required>Nhận xét khi trả lại</FieldLabel>
-                <TextInput accessibilityLabel="Nhận xét" placeholder="Nhập nhận xét hoặc lý do trả lại"
-                  style={[screenStyles.input, screenStyles.messageInput]} value={note} onChangeText={setNote}
-                  multiline maxLength={commentMaxLength} editable={!busy} />
+                {showNote && <>
+                  <FieldLabel style={screenStyles.label} required={reworkRequested}>
+                    {reworkRequested ? 'Lý do trả lại' : 'Nhận xét'}
+                  </FieldLabel>
+                  <TextInput accessibilityLabel="Nhận xét" placeholder={reworkRequested
+                    ? 'Nhập lý do để người thực hiện biết cần làm lại phần nào' : 'Nhập nhận xét (không bắt buộc)'}
+                    style={[screenStyles.input, screenStyles.messageInput]} value={note} onChangeText={setNote}
+                    multiline maxLength={commentMaxLength} editable={!busy} />
+                  {reworkRequested && !note.trim() &&
+                    <Text accessibilityRole="alert" style={screenStyles.error}>Nhập lý do rồi bấm Trả lại lần nữa.</Text>}
+                </>}
               </View>
             )}
           </PopupBody>
@@ -129,4 +144,6 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 12 },
   popup: { width: '100%', maxWidth: 560, flexShrink: 1, overflow: 'hidden', borderRadius: 16, backgroundColor: colors.paper },
   content: { padding: 16 },
+  actions: { flexDirection: 'row', gap: 8 },
+  action: { flex: 1, minWidth: 0 },
 }));

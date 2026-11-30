@@ -25,7 +25,8 @@ import { attendanceReminderFields, budgetFields, grants, lunchFields, memberFiel
 import type { AdminSettingsTab, Field, FieldValue, FieldValues } from './adminSettingsFields';
 import { loadProjectChoices, loadSettings, protectedOwner, removeRecurring, saveMember, saveRecurring, saveSettings } from './adminSettingsStore';
 import type { SettingsRow } from './adminSettingsStore';
-import { ProjectAccessSettings } from './ProjectAccessSettings';
+import { ProjectAccessSettings, projectAccessKey } from './ProjectAccessSettings';
+import type { ProjectAccessKind } from './ProjectAccessSettings';
 import { RecurringExpenseTable } from './RecurringExpenseTable';
 import { SettingsSwitch } from './SettingsSwitch';
 import { WorkdayOverrideSettings } from './WorkdayOverrideSettings';
@@ -71,7 +72,7 @@ function SettingsField({ tab, field, value, disabled, onChange }: {
   const isWorkday = /^day[0-6]$/.test(field.key);
   const showFieldLabel = isRole || isRecurring || isWorkday;
   const isMoneyInput = field.money === true;
-  const inlineNumber = field.key === 'grace' || field.key === 'gpsRadius';
+  const inlineNumber = field.key === 'grace' || field.key === 'gpsRadius' || (isRecurring && field.key === 'day');
   const digitsOnly = isMoneyInput || inlineNumber;
   const isCoordinate = field.key === 'gpsLat' || field.key === 'gpsLng';
   const label = isMoneyInput ? `${field.label} (VNĐ)` : field.label;
@@ -95,7 +96,7 @@ function SettingsField({ tab, field, value, disabled, onChange }: {
         choices={field.choices.map(([value, label]) => ({ value, label }))} onChange={onChange} />
     </View>
   );
-  const stepBounds = ['grace', 'gpsRadius', 'ngayCongChuan'].includes(field.key)
+  const stepBounds = (['grace', 'gpsRadius', 'ngayCongChuan'].includes(field.key) || (isRecurring && field.key === 'day'))
     ? { min: field.min, max: field.max }
     : undefined;
   const Input = stepBounds ? NumberStepper : TextInput;
@@ -107,7 +108,8 @@ function SettingsField({ tab, field, value, disabled, onChange }: {
         numeric={typeof field.initial === 'number'}
         onChangeText={text => {
           if (digitsOnly) {
-            onChange(text.replace(/\D/g, '').replace(/^0+(?=\d)/, ''));
+            const digits = text.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+            onChange(field.max !== undefined && digits !== '' && Number(digits) > field.max ? String(field.max) : digits);
           } else if (isCoordinate) {
             const coordinate = text.replace(/[^\d.,-]/g, '').replace(/(?!^)-/g, '');
             onChange(coordinate.replace(/([.,])(.*)/, (_, separator: string, rest: string) =>
@@ -238,16 +240,18 @@ function SettingsForm({ tab, fields, row, email, onSave, onCancel, popupTitle, r
           {permissionFields.map(permission => renderField(permission, inheritsPermissions))}
           {inheritsPermissions && permissionFields.length > 0 &&
             <Text style={ui.muted}>Vai trò Quản trị tự động có các quyền này.</Text>}
-          <ProjectAccessSettings accountEmail={row.id || String(draft.email).trim().toLowerCase()}
+          {(['collaborators', 'fileEditors'] as ProjectAccessKind[]).map(kind => <ProjectAccessSettings key={kind} kind={kind}
+            accountEmail={row.id || String(draft.email).trim().toLowerCase()}
             inheritsPermissions={inheritsPermissions} disabled={busy} changes={projectAccess}
             onChange={(projects, checked) => setProjectAccess(current => {
               const next = new Map(current);
               for (const { id, persisted } of projects) {
-                if (checked === persisted) next.delete(id);
-                else next.set(id, checked);
+                const key = projectAccessKey(id, kind);
+                if (checked === persisted) next.delete(key);
+                else next.set(key, checked);
               }
               return next;
-            })} />
+            })} />)}
         </View>;
         if (field === shiftFields[0]) return <View key={field.key} style={ui.stack}>
           <Text accessibilityRole="header" style={ui.label}>Giờ vào/ra ca</Text>

@@ -145,7 +145,7 @@ function KpiCard({ row, label, legacy }: { row: KpiRow; label: string; legacy: b
       </View>
       <View style={styles.score}>
         <Text style={[styles.scoreValue, { color }]}>{row.pct === null ? '–' : `${row.pct}%`}</Text>
-        <Text style={[ui.muted, ui.metadataValue]}><Text style={ui.metadataLabel}>Xếp loại </Text>{grade}</Text>
+        <Text style={[ui.muted, ui.metadataValue]}><Text style={ui.metadataLabel}>Xếp loại </Text><Text style={[styles.gradeValue, { color }]}>{grade}</Text></Text>
       </View>
     </View>
     {row.pct !== null && <View style={styles.track}>
@@ -172,6 +172,7 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, alignItems: 'center' },
   person: { flexShrink: 1, gap: 4 },
   score: { alignItems: 'flex-end' },
+  gradeValue: { fontWeight: '800' },
   scoreValue: { fontSize: 25, fontWeight: '800', fontVariant: ['tabular-nums'] },
   track: { height: 6, backgroundColor: colors.surfaceMuted, borderRadius: 4, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 4 },

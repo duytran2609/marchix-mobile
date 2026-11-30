@@ -15,20 +15,29 @@ const bytes = Uint8Array.of(0x50, 0x4b, 3, 4);
 const file = { name: 'Mô tả / hệ thống.docx', type: 'application/octet-stream', bytes };
 const docxType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-function androidSave({ createFile, copy, stat, unlink, pickDirectory, write }) {
+function androidSave({ createFile, copy, unlink, write, share }) {
   class File {
     constructor(folder, name) {
       this.uri = `${folder.uri}/${name}`;
     }
+    create() {}
     write(bytes) {
       return write(this.uri, bytes);
     }
   }
+  class Directory {
+    constructor(parent, name) {
+      this.uri = `${parent.uri}/${name}`;
+      this.exists = false;
+    }
+    create() {}
+    delete() {}
+  }
   const mocks = {
     'react-native': { Platform: { OS: 'android', Version: 30 } },
-    'expo-file-system': { Directory: { pickDirectoryAsync: pickDirectory }, File, Paths: { cache: { uri: cache } } },
-    'expo-sharing': {},
-    'react-native-blob-util': { media: { createFile }, fs: { cp: copy, stat, unlink } },
+    'expo-file-system': { Directory, File, Paths: { cache: { uri: cache } } },
+    'expo-sharing': { isAvailableAsync: async () => true, shareAsync: share },
+    'react-native-blob-util': { media: { createFile }, fs: { cp: copy, unlink } },
   };
   const exports = {};
   vm.runInNewContext(outputText, { exports, Error, require: name => mocks[name] });
@@ -54,45 +63,32 @@ test('Android copies a DOCX into Downloads using its original bytes and inferred
       assert.equal(destination, uri);
       assert.equal(source, cachedFile);
     },
-    async stat(destination) {
-      assert.equal(destination, uri);
-      return { size: bytes.length };
-    },
     async unlink(destination) { removed.push(destination); },
   });
   assert.equal(await save(file), 'Đã lưu tệp vào thư mục Tải xuống.');
   assert.deepEqual(removed, [cachedFile]);
 });
 
-test('Android removes an incomplete download and saves to the folder the user selects', async () => {
-  const removed = [];
+test('Android falls back to the share sheet when the Downloads copy fails', async () => {
+  let shared;
   const save = androidSave({
     async createFile() { return uri; },
     async write() {},
-    async copy() {},
-    async stat() { return { size: 1 }; },
-    async unlink(destination) { removed.push(destination); },
-    async pickDirectory() {
-      assert.equal(removed[0], uri);
-      assert.match(removed[1], /^file:\/\/\/cache\/attachment-/);
-      return { createFile(name, type) {
-        assert.equal(name, 'Mô tả _ hệ thống.docx');
-        assert.equal(type, docxType);
-        return { async write(data) { assert.equal(data, bytes); } };
-      } };
-    },
+    async copy() { throw new Error('copy failed'); },
+    async unlink() {},
+    async share(path, options) { shared = { path, options }; },
   });
-  assert.equal(await save(file), 'Đã lưu tệp vào thư mục đã chọn.');
+  assert.equal(await save(file), 'Chọn nơi lưu tệp trong bảng chia sẻ.');
+  assert.match(shared.path, /^file:\/\/\/cache\/attachment-share\/\d+\/M/);
+  assert.equal(shared.options.mimeType, docxType);
 });
 
-test('Android canceling the folder picker leaves the attachment unsaved', async () => {
+test('Android reports a failure when neither Downloads nor the share sheet works', async () => {
   const save = androidSave({
     async createFile() { throw new Error('Downloads is unavailable'); },
     async write() {},
     async unlink() {},
-    async pickDirectory() {
-      throw Object.assign(new Error('Canceled'), { code: 'ERR_PICKER_CANCELLED' });
-    },
+    async share() { throw new Error('no share'); },
   });
-  assert.equal(await save(file), undefined);
+  await assert.rejects(save(file), /no share/);
 });

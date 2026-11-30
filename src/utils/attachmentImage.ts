@@ -1,4 +1,4 @@
-import { Bytes } from 'firebase/firestore';
+import { bytesToBase64 } from './base64';
 
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
 
@@ -7,5 +7,5 @@ export function canPreviewImage(type: string) {
 }
 
 export function attachmentImageUri(bytes: Uint8Array, type: string) {
-  return canPreviewImage(type) ? `data:${type};base64,${Bytes.fromUint8Array(bytes).toBase64()}` : '';
+  return canPreviewImage(type) ? `data:${type};base64,${bytesToBase64(bytes)}` : '';
 }

@@ -61,18 +61,39 @@ export async function saveMember(values: FieldValues, currentEmail: string,
       role: protectedAccount ? 'admin' : values.role, enabled: protectedAccount || values.enabled,
       grants: Object.keys(grants).filter(key => values[key]),
     };
-    const projectChanges = access.role === 'admin' ? [] : [...projectAccess];
-    const projects = await Promise.all(projectChanges.map(async ([projectId, checked]) => {
+    const projectChanges = new Map<string, { view?: boolean; files?: boolean }>();
+    if (access.role !== 'admin') {
+      for (const [key, checked] of projectAccess) {
+        const files = key.endsWith('::files');
+        const projectId = files ? key.slice(0, -'::files'.length) : key;
+        projectChanges.set(projectId, { ...projectChanges.get(projectId), [files ? 'files' : 'view']: checked });
+      }
+    }
+    const projects = await Promise.all([...projectChanges].map(async ([projectId, change]) => {
       const project = await transaction.get(doc(db, 'projects', projectId));
       if (!project.exists()) throw new Error('Danh sách dự án đã thay đổi. Hãy mở lại tài khoản để cập nhật.');
-      return { project, checked };
+      return { project, change };
     }));
-    for (const { project, checked } of projects) {
+    for (const { project, change } of projects) {
+      if (project.get('ownerEmail') === email) continue;
       const collaborators: string[] = project.get('collaborators') ?? [];
-      if (project.get('ownerEmail') === email || collaborators.includes(email) === checked) continue;
-      const next = checked ? [...collaborators, email] : collaborators.filter(member => member !== email);
-      if (next.length > 50) throw new Error(`Dự án “${project.get('name') || project.id}” đã có tối đa 50 thành viên phối hợp.`);
-      transaction.update(project.ref, { collaborators: next });
+      const fileEditors: string[] = project.get('fileEditors') ?? [];
+      const nextView = change.view ?? collaborators.includes(email);
+      const nextFiles = nextView && (change.files ?? fileEditors.includes(email));
+      const update: Record<string, string[]> = {};
+      if (nextView !== collaborators.includes(email)) {
+        update.collaborators = nextView ? [...collaborators, email] : collaborators.filter(member => member !== email);
+        if (update.collaborators.length > 50) {
+          throw new Error(`Dự án “${project.get('name') || project.id}” đã có tối đa 50 thành viên phối hợp.`);
+        }
+      }
+      if (nextFiles !== fileEditors.includes(email)) {
+        update.fileEditors = nextFiles ? [...fileEditors, email] : fileEditors.filter(member => member !== email);
+        if (update.fileEditors.length > 50) {
+          throw new Error(`Dự án “${project.get('name') || project.id}” đã có tối đa 50 thành viên được thêm/xóa tệp.`);
+        }
+      }
+      if (Object.keys(update).length) transaction.update(project.ref, update);
     }
     if (id) transaction.update(ref, access);
     else transaction.set(ref, { name: values.name, email, ...access });

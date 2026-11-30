@@ -194,7 +194,7 @@ export function TaskDiscussion({ task, email, name, members, inPopup, children }
     const indices = readOnly ? new Set(comments.map(({ index }) => index)) : visibleIndices;
     const orderedMessages = orderDiscussionMessages(allComments, indices, sort);
     const searching = !readOnly && !!query;
-    return <DiscussionHistory>
+    return <DiscussionHistory scrollable={inPopup && !readOnly}>
       {orderedMessages.length === 0 ? <EmptyState icon={searching ? 'search' : 'chat'}
         message={searching ? 'Không tìm thấy trao đổi phù hợp.' : 'Chưa có trao đổi.'} /> : null}
       {orderedMessages.map(({ comment, index, parentIndex }, position) => {
@@ -235,7 +235,7 @@ export function TaskDiscussion({ task, email, name, members, inPopup, children }
     if (input.current?.isFocused()) input.current.blur();
   }
 
-  const history = <View style={screenStyles.stack}>
+  const history = <View style={[screenStyles.stack, inPopup && styles.historyPane]}>
     <DiscussionHeader sort={sort} onSort={messages.length > 0 ? setSort : undefined} action={inPopup &&
       <Pressable accessibilityRole="button" accessibilityLabel="Mở rộng trao đổi" style={styles.expandButton}
         onPress={() => { dismissComposer(); setShowAll(true); }}>
@@ -347,6 +347,7 @@ function discussionFiles(comment: NonNullable<Task['comments']>[number]) {
 }
 
 const useStyles = createThemedStyles(colors => StyleSheet.create({
+  historyPane: { flexShrink: 1, minHeight: 0 },
   expandButton: { width: 44, height: 44, marginStart: 'auto', alignItems: 'center', justifyContent: 'center' },
   expandIcon: { color: colors.accent, fontSize: 24, lineHeight: 30 },
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 12, backgroundColor: 'rgba(33, 25, 53, 0.45)' },
@@ -358,7 +359,7 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   editActions: { marginStart: 'auto', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
   menuButton: { alignSelf: 'center', width: 44, height: 44, alignItems: 'center', justifyContent: 'center',
     transform: [{ translateY: -4 }] },
-  menuIcon: { color: colors.muted, fontSize: 24, lineHeight: 28, fontWeight: '700' },
+  menuIcon: { color: colors.muted, fontSize: 24, lineHeight: 28, fontWeight: '700', transform: [{ translateY: -3 }] },
   menuPanel: { borderWidth: 1, borderColor: colors.line, borderRadius: 9,
     backgroundColor: colors.paper, boxShadow: '0 8px 22px rgba(33, 25, 53, 0.18)' },
   menuItem: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },

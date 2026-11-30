@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../components/Button';
 import { PageHeader } from '../components/PageHeader';
 import { TextInput } from '../components/TextInput';
@@ -9,11 +9,12 @@ import { useToast } from '../components/Toast';
 import { AdminSettings } from '../features/settings/AdminSettings';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { SettingsSwitch } from '../features/settings/SettingsSwitch';
+import { UserGuidePopup } from '../features/settings/UserGuide';
 import { maxReminderDays, parseReminderDays, reminderOptions } from '../features/settings/reminderSettings';
 import type { useReminderSettings } from '../features/settings/reminderSettings';
 import type { usePinningEnabled } from '../navigation/usePinnedTabs';
 import { useInformationStyles, useScreenStyles } from '../theme/screenStyles';
-import { useTheme } from '../theme/theme';
+import { lightColors, useTheme } from '../theme/theme';
 import type { ThemeMode } from '../theme/theme';
 
 const appearanceOptions = [
@@ -33,6 +34,12 @@ const adminTabs = [
 const allTabs = [generalTab, ...adminTabs] as const;
 const reminderChoices = [...reminderOptions, { value: 'custom', label: 'Tùy chỉnh' }] as const;
 
+const firebaseModeLabels: Record<string, string> = {
+  pilot: 'Chạy thử (Pilot)',
+  staging: 'Thử nghiệm (Staging)',
+  emulator: 'Cục bộ (Emulator)',
+};
+
 function operatingSystem() {
   if (Platform.OS === 'android') return 'Android';
   if (Platform.OS === 'ios') return 'iOS';
@@ -48,12 +55,13 @@ function operatingSystem() {
   return 'Chưa xác định';
 }
 
-function Options<T extends string>({ label, options, value, disabled, onSelect }: {
+function Options<T extends string>({ label, options, value, disabled, onSelect, tiles }: {
   label: string;
   options: readonly { value: T; label: string; icon?: string }[];
   value: T;
   disabled: boolean;
   onSelect: (value: T) => Promise<void>;
+  tiles?: boolean;
 }) {
   const styles = useScreenStyles();
   const { colors } = useTheme();
@@ -66,18 +74,18 @@ function Options<T extends string>({ label, options, value, disabled, onSelect }
           <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label}
             aria-checked={checked} aria-disabled={disabled}
             disabled={disabled}
-            style={({ pressed }) => [styles.choice, option.icon && optionStyles.withIcon,
+            style={({ pressed }) => [styles.choice, option.icon && (tiles ? optionStyles.tile : optionStyles.withIcon),
               checked && styles.selected, (pressed || disabled) && styles.dimmed]}
             onPress={() => void onSelect(option.value).catch(() =>
               showToast('Chưa lưu được cài đặt. Vui lòng thử lại.', 'error'))}>
             {option.icon === 'monitor' ? (
-              <View aria-hidden style={optionStyles.monitor}>
+              <View aria-hidden style={[optionStyles.monitor, tiles && optionStyles.tileMonitor]}>
                 <View style={[optionStyles.monitorScreen, { borderColor: colors.ink }]} />
                 <View style={[optionStyles.monitorStem, { backgroundColor: colors.ink }]} />
                 <View style={[optionStyles.monitorBase, { backgroundColor: colors.ink }]} />
               </View>
             ) : option.icon && (
-              <Text aria-hidden style={[styles.label, optionStyles.icon]}>{option.icon}</Text>
+              <Text aria-hidden style={[styles.label, optionStyles.icon, tiles && optionStyles.tileIcon]}>{option.icon}</Text>
             )}
             <Text style={[styles.label, styles.metadataValue]}>{option.label}</Text>
           </Pressable>
@@ -155,6 +163,10 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
   const showToast = useToast();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selectedTab, setSelectedTab] = useState<typeof allTabs[number]['id']>(generalTab.id);
+  const [showGuide, setShowGuide] = useState(false);
+  const { width } = useWindowDimensions();
+  // Phones show the admin tabs as an even 3-column grid instead of a ragged wrap.
+  const gridTabs = isAdmin && width < 600;
   const adminTab = isAdmin ? adminTabs.find(tab => tab.id === selectedTab) : undefined;
   const activeTab = adminTab ?? generalTab;
 
@@ -177,7 +189,7 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
           return (
             <Pressable key={tab.id} accessibilityRole="tab" aria-selected={selected}
               onPress={() => { setSelectedTab(tab.id); scrollTop(); }}
-              style={[tabStyles.tab, selected && { backgroundColor: theme.colors.paper }]}>
+              style={[tabStyles.tab, gridTabs && tabStyles.gridTab, selected && { backgroundColor: theme.colors.paper }]}>
               <Text style={[tabStyles.label, { color: theme.colors.muted },
                 selected && { color: theme.colors.accent, fontWeight: '800' }]}>
                 {tab.tabLabel}
@@ -202,8 +214,11 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
       )} />;
   }
 
-  const appInformation = [
+  const environment = firebaseModeLabels[process.env.EXPO_PUBLIC_FIREBASE_MODE ?? ''];
+  const appInformation: [string, string][] = [
+    ['Ứng dụng', 'MarHub'],
     ['Phiên bản', Constants.expoConfig?.version ?? 'Chưa xác định'],
+    ...(environment ? [['Môi trường', environment] as [string, string]] : []),
     ['Hệ điều hành', operatingSystem()],
   ];
 
@@ -212,7 +227,7 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
       <View style={styles.panel}>
         <Text accessibilityRole="header" style={styles.cardTitle}>Chế độ hiển thị</Text>
         <Options label="Chế độ hiển thị" options={appearanceOptions} value={theme.mode}
-          disabled={!theme.ready} onSelect={theme.setMode} />
+          disabled={!theme.ready} onSelect={theme.setMode} tiles />
       </View>
       <View style={[styles.panel, optionStyles.switchRow]}>
         <View style={optionStyles.switchText}>
@@ -237,6 +252,15 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
         {reminders.enabled && <ReminderTimingOptions reminders={reminders} />}
       </View>
       <View style={styles.panel}>
+        <View style={optionStyles.switchText}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>Hướng dẫn sử dụng</Text>
+          <Text style={styles.muted}>Xem cách dùng các chức năng chính của MarHub.</Text>
+        </View>
+        <Button label="Mở hướng dẫn sử dụng" style={optionStyles.solidButton} labelStyle={optionStyles.solidLabel}
+          onPress={() => setShowGuide(true)} />
+      </View>
+      {showGuide && <UserGuidePopup onClose={() => setShowGuide(false)} />}
+      <View style={styles.panel}>
         <Text accessibilityRole="header" style={styles.cardTitle}>Thông tin ứng dụng</Text>
         <View>
           {appInformation.map(([label, value], index) => (
@@ -248,17 +272,23 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
         </View>
       </View>
       <View style={styles.panel}>
-        <Button label="Web Quản lý Marchix ↗" secondary onPress={openManagementWeb} />
+        <Button label="Web Quản lý Marchix ↗" style={optionStyles.solidButton} labelStyle={optionStyles.solidLabel}
+          onPress={openManagementWeb} />
       </View>
     </SettingsPage>
   );
 }
 
 const optionStyles = StyleSheet.create({
+  solidButton: { backgroundColor: lightColors.accent },
+  solidLabel: { color: lightColors.onAccent },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   switchText: { flex: 1, gap: 4 },
   customTimingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   customTimingInput: { flex: 1, minWidth: 0 },
+  tile: { flex: 1, minWidth: 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 14 },
+  tileMonitor: { transform: [{ scale: 1.6 }], marginVertical: 5 },
+  tileIcon: { fontSize: 28, lineHeight: 32 },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   icon: { fontSize: 16, fontWeight: '400', lineHeight: 18 },
   monitor: { width: 16, height: 18, alignItems: 'center', justifyContent: 'center' },
@@ -271,5 +301,6 @@ const tabStyles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, padding: 3, borderRadius: 10 },
   tab: { flexGrow: 1, minHeight: 44, paddingHorizontal: 6, paddingVertical: 8,
     borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  gridTab: { flexGrow: 1, flexBasis: '30%' },
   label: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
 });

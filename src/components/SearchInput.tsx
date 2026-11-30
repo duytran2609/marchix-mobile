@@ -10,6 +10,7 @@ type Props = Pick<TextInputProps, 'editable' | 'maxLength'> & {
   placeholder: string;
   value: string;
   onChangeText: (value: string) => void;
+  hideCounter?: boolean;
 };
 
 export function SearchInput({ accessibilityLabel, value, onChangeText, editable, ...props }: Props) {
@@ -45,5 +46,5 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   searchIcon: { width: 16, height: 16, tintColor: colors.inputPlaceholder },
   clear: { position: 'absolute', top: 0, right: 0, bottom: 0, width: 44,
     alignItems: 'center', justifyContent: 'center', paddingBottom: 2 },
-  icon: { color: colors.muted, fontSize: 23, lineHeight: 26, includeFontPadding: false },
+  icon: { color: colors.muted, fontSize: 23, lineHeight: 26, includeFontPadding: false, transform: [{ translateY: -2 }] },
 }));

@@ -9,6 +9,7 @@ import { useToast } from '../components/Toast';
 import { pickMemberAvatar } from '../features/auth/memberAvatar';
 import { saveMemberProfile, watchContactEmail } from '../features/auth/memberProfile';
 import type { MemberSession } from '../features/auth/useSession';
+import { ProjectFormPopup } from '../features/projects/ProjectFormPopup';
 import { useScreenStyles } from '../theme/screenStyles';
 import { createThemedStyles, useTheme } from '../theme/theme';
 
@@ -97,31 +98,17 @@ export function ProfileScreen({ name, email, photoURL, isAdmin, accountCreatedAt
           <Text style={[styles.label, styles.metadataLabel, layout.label]}>Email liên hệ</Text>
           <Text selectable style={[styles.body, styles.metadataValue, layout.value]}>{address}</Text>
         </View>
-        {address !== email && <View style={[styles.detailRow, layout.detail]}>
+        <View style={[styles.detailRow, layout.detail]}>
           <Text style={[styles.label, styles.metadataLabel, layout.label]}>Email đăng nhập</Text>
           <Text selectable style={[styles.body, styles.metadataValue, layout.value]}>{email}</Text>
-        </View>}
+        </View>
         <View style={[styles.detailRow, layout.detail]}>
           <Text style={[styles.label, styles.metadataLabel, layout.label]}>Thời gian hoạt động</Text>
           <Text style={[styles.body, styles.metadataValue, layout.value]}>
             {activityDays === null ? 'Chưa có dữ liệu' : `${activityDays.toLocaleString('vi-VN')} ngày`}
           </Text>
         </View>
-        {draft ? <View style={styles.stack}>
-          <FieldLabel required style={styles.label}>Tên hiển thị</FieldLabel>
-          <TextInput accessibilityLabel="Tên hiển thị" value={draft.name} editable={!saving}
-            maxLength={250} autoComplete="name" style={styles.input}
-            onChangeText={value => setDraft(current => current && { ...current, name: value })} />
-          <FieldLabel required style={styles.label}>Email liên hệ</FieldLabel>
-          <TextInput accessibilityLabel="Email liên hệ" value={draft.contactEmail} editable={!saving}
-            inputMode="email" autoCapitalize="none" autoCorrect={false} autoComplete="email" maxLength={254}
-            style={styles.input} onChangeText={value => setDraft(current => current && { ...current, contactEmail: value })} />
-          {profileError ? <Text accessibilityRole="alert" style={styles.error}>{profileError}</Text> : null}
-          <Button label="Lưu thông tin" disabled={saving || (draft.name.trim() === draft.original.name &&
-            draft.contactEmail.trim() === draft.original.contactEmail)}
-            onPress={() => void saveProfile()} />
-          <Button label="Hủy" secondary disabled={saving} onPress={() => setDraft(null)} />
-        </View> : loadFailed ? <>
+        {loadFailed ? <>
           <Text accessibilityRole="alert" style={styles.error}>Chưa tải được email liên hệ.</Text>
           <Button label="Tải lại thông tin" secondary onPress={() => {
             setLoadFailed(false);
@@ -134,6 +121,20 @@ export function ProfileScreen({ name, email, photoURL, isAdmin, accountCreatedAt
             setDraft({ ...original, original });
           }} />}
       </View>
+      {draft && <ProjectFormPopup title="Chỉnh sửa thông tin cá nhân" busy={saving} onClose={() => setDraft(null)}>
+        <FieldLabel required style={styles.label}>Tên hiển thị</FieldLabel>
+        <TextInput accessibilityLabel="Tên hiển thị" value={draft.name} editable={!saving}
+          maxLength={250} autoComplete="name" style={styles.input}
+          onChangeText={value => setDraft(current => current && { ...current, name: value })} />
+        <FieldLabel required style={styles.label}>Email liên hệ</FieldLabel>
+        <TextInput accessibilityLabel="Email liên hệ" value={draft.contactEmail} editable={!saving}
+          inputMode="email" autoCapitalize="none" autoCorrect={false} autoComplete="email" maxLength={254}
+          style={styles.input} onChangeText={value => setDraft(current => current && { ...current, contactEmail: value })} />
+        {profileError ? <Text accessibilityRole="alert" style={styles.error}>{profileError}</Text> : null}
+        <Button label="Lưu thông tin" disabled={saving || (draft.name.trim() === draft.original.name &&
+          draft.contactEmail.trim() === draft.original.contactEmail)}
+          onPress={() => void saveProfile()} />
+      </ProjectFormPopup>}
     </>
   );
 }

@@ -39,6 +39,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
+    "postinstall": "node scripts/patch-firebase-base64.cjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

@@ -101,7 +101,7 @@ export function WorkspaceDrawer({ open, activeTab, isAdmin, name, photoURL, pins
                 <PopupCloseButton label="Đóng menu" onPress={onClose} disabled={confirming} tone="accent" />
               </View>
               <SearchInput accessibilityLabel="Tìm mục menu" placeholder="Tìm mục menu"
-                value={search} onChangeText={setSearch} editable={!confirming} />
+                value={search} onChangeText={setSearch} editable={!confirming} hideCounter />
             </View>
             <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
               {onTogglePin && !search.trim() && (

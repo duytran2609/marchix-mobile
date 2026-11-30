@@ -22,8 +22,8 @@ import type { ProjectFolder, ProjectLibraryFile } from './projectCollaborationSt
 const tabs = [['images', 'Hình ảnh'], ['files', 'Tệp']] as const;
 type LibraryTab = typeof tabs[number][0];
 
-export function ProjectLibrary({ id, email, isAdmin, openFile }: {
-  id: string; email: string; isAdmin: boolean; openFile: (file: TaskAttachment) => void;
+export function ProjectLibrary({ id, email, isAdmin, openFile, canEdit }: {
+  id: string; email: string; isAdmin: boolean; openFile: (file: TaskAttachment) => void; canEdit: boolean;
 }) {
   const styles = useScreenStyles();
   const local = useStyles();
@@ -63,11 +63,11 @@ export function ProjectLibrary({ id, email, isAdmin, openFile }: {
     <View style={local.folderRow}>
       <Dropdown label="Thư mục" value={folder} choices={[choice('', 'Tất cả tệp'), ...choices]}
         onChange={setFolder} style={local.folder} disabled={disabled} highlightSelection={false} singleLineValue />
-      <Button label="+ Tạo thư mục" disabled={disabled} onPress={() => {
+      {canEdit && <Button label="+ Tạo thư mục" disabled={disabled} onPress={() => {
         setName('');
         action.clearFeedback();
         setCreatingFolder(true);
-      }} />
+      }} />}
     </View>
     <View accessibilityRole="tablist" accessibilityLabel="Loại tài liệu" style={local.tabs}>
       {tabs.map(([value, label]) => <Pressable key={value} accessibilityRole="tab" aria-selected={tab === value}
@@ -78,12 +78,12 @@ export function ProjectLibrary({ id, email, isAdmin, openFile }: {
         <Text style={[local.tabLabel, tab === value && local.activeLabel]}>{label}</Text>
       </Pressable>)}
     </View>
-    <CollaborationFilePicker key={tab} kind={tab} label={images ? 'Đính kèm ảnh' : 'Đính kèm tệp'}
+    {canEdit && <CollaborationFilePicker key={tab} kind={tab} label={images ? 'Đính kèm ảnh' : 'Đính kèm tệp'}
       onPicking={value => { if (value) action.clearFeedback(); setPicking(value); }} disabled={disabled}
       onSelect={selected => action.run(async () => {
         await uploadProjectFiles(id, email, folder, selected);
         setUploadRevision(value => value + 1);
-      })} />
+      })} />}
     {!creatingFolder && !deleteTarget && <CollaborationFeedback {...action} />}
     {creatingFolder && <ProjectFormPopup title="Tạo thư mục" busy={action.busy} onClose={() => {
       action.clearFeedback();
@@ -115,7 +115,7 @@ export function ProjectLibrary({ id, email, isAdmin, openFile }: {
       <PaginatedList items={shown ?? []} resetKey={`${tab}:${folder}:${uploadRevision}`} fixedPageSize={images ? 6 : 5}>
         {pageItems => {
           const rows = pageItems.map(file => {
-            const deleteButton = (isAdmin || file.createdBy === email) && <DeleteIconButton
+            const deleteButton = canEdit && (isAdmin || file.createdBy === email) && <DeleteIconButton
               label={`Xóa ${itemLabel} ${file.name}`} compact={images} disabled={disabled} onPress={() => {
                 action.clearFeedback();
                 setDeleteTarget(file);

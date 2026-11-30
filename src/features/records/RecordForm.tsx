@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bytes } from 'firebase/firestore';
+import { base64ToBytes } from '../../utils/base64';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { TextInput } from '../../components/TextInput';
 import { AttachmentLabel } from '../../components/AttachmentLabel';
@@ -131,7 +131,7 @@ export function RecordForm({ direction, existing, action, names, email, isAdmin,
     setBusy('Đang mở tệp…');
     setError('');
     try {
-      const bytes = Bytes.fromBase64String(await attachment.read()).toUint8Array();
+      const bytes = base64ToBytes(await attachment.read());
       const type = existing ? 'application/pdf' : attachment.type;
       if (bytes.length !== attachment.size || (type === 'application/pdf' && !hasPdfHeader(bytes))) {
         throw new Error('Chọn lại tệp hợp lệ.');

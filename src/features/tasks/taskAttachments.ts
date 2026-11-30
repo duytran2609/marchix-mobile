@@ -1,6 +1,6 @@
 import { getDocumentAsync } from 'expo-document-picker';
 import { File } from 'expo-file-system';
-import { Bytes } from 'firebase/firestore';
+import { base64ToBytes, bytesToBase64 } from '../../utils/base64';
 import { Platform } from 'react-native';
 import type { AttachmentFile } from '../../utils/attachmentFile';
 import { downloadTaskAttachment } from './tasks';
@@ -15,7 +15,7 @@ const mediaType = /^[\w.+-]+\/[\w.+-]+$/;
 export type PickedAttachment = Pick<TaskAttachment, 'name' | 'type' | 'size'> & { read: () => Promise<string> };
 
 export async function readPickedAttachment({ name, type, size, read }: PickedAttachment): Promise<AttachmentFile> {
-  const bytes = Bytes.fromBase64String(await read()).toUint8Array();
+  const bytes = base64ToBytes(await read());
   if (bytes.length !== size) throw new Error('Kích thước tệp đã thay đổi.');
   return { name, type, bytes };
 }
@@ -30,7 +30,7 @@ export async function pickTaskAttachments(options: { multiple?: boolean; type?: 
     if (file) {
       return {
         name: asset.name, type, size: file.size,
-        read: async () => Bytes.fromUint8Array(new Uint8Array(await file.arrayBuffer())).toBase64(),
+        read: async () => bytesToBase64(new Uint8Array(await file.arrayBuffer())),
       };
     }
     const local = new File(asset.uri);
@@ -60,5 +60,5 @@ export async function readTaskAttachments(files: PickedAttachment[]): Promise<At
 
 export async function readTaskAttachment(taskId: string, file: TaskAttachment) {
   const { data: { base64 } } = await downloadTaskAttachment({ taskId, fileId: file.id });
-  return { bytes: Bytes.fromBase64String(base64).toUint8Array(), name: file.name, type: file.type };
+  return { bytes: base64ToBytes(base64), name: file.name, type: file.type };
 }

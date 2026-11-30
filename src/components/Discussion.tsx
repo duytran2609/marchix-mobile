@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from './Button';
 import { AttachmentLabel } from './AttachmentLabel';
 import { Dropdown } from './Dropdown';
@@ -27,10 +27,18 @@ export function DiscussionHeader({ sort, onSort, action }: {
   </View>;
 }
 
-export function DiscussionHistory({ children }: { children: ReactNode }) {
+export function DiscussionHistory({ children, scrollable }: { children: ReactNode; scrollable?: boolean }) {
   const ui = useScreenStyles();
   const styles = useStyles();
-  return <View style={[ui.panel, styles.history]}>{children}</View>;
+  if (!scrollable) return <View style={[ui.panel, styles.history]}>{children}</View>;
+  // Grows with new messages, then keeps its full frame visible and scrolls inside.
+  return <View style={[ui.panel, styles.scrollFrame]}>
+    <ScrollView testID="discussion-history-scroll" style={styles.frameScroll}
+      contentContainerStyle={[styles.history, styles.frameContent]} keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator>
+      {children}
+    </ScrollView>
+  </View>;
 }
 
 export function DiscussionMessage({ author, photoURL, time, first, indented, children, onReply, replyDisabled, actions, footerActions }: {
@@ -182,6 +190,9 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   sortControl: { width: 172, maxWidth: '65%' },
   history: { gap: 4 },
+  scrollFrame: { flexShrink: 1, minHeight: 0, paddingVertical: 0, paddingHorizontal: 0, overflow: 'hidden' },
+  frameScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  frameContent: { padding: 20 },
   attachment: { padding: 10, borderRadius: 9 },
   attachmentWithAction: { flexDirection: 'row', alignItems: 'center', paddingEnd: 0 },
   attachmentDetails: { flex: 1, minWidth: 0 },

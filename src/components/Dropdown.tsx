@@ -54,7 +54,7 @@ export function Dropdown<Value extends string | number>({ label, value, choices,
                   onPress={() => { close(); onChange(choice.value); }}
                   style={({ pressed }) => [styles.filterOption,
                     ((highlightSelection && value === choice.value) || pressed) && styles.filterOptionSelected]}>
-                  <Text style={[styles.filterValue, valueTextStyle]}>{choice.label}</Text>
+                  <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.filterValue, styles.filterOptionValue, valueTextStyle]}>{choice.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -81,6 +81,7 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   filterScroll: { flexShrink: 1, flexGrow: 0 },
   filterOptionsContent: { padding: 4 },
   filterOption: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 6 },
+  filterOptionValue: { alignSelf: 'stretch' },
   filterOptionSelected: { backgroundColor: colors.accentSoft },
   selected: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
 }));

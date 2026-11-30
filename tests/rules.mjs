@@ -138,12 +138,16 @@ try {
   await denied(deleteDoc(libraryEntry(anonymousDb, 0)));
   await denied(deleteDoc(libraryEntry(otherDb, 0)));
   await denied(deleteDoc(libraryEntry(reviewerDb, 0)));
+  // Viewing alone does not allow deleting library files; the separate fileEditors grant does.
+  await denied(deleteDoc(libraryEntry(db, 0)));
+  await denied(updateDoc(collaborationProject(db), { fileEditors: [staff] }));
+  await updateDoc(collaborationProject(adminDb), { fileEditors: [staff] });
   await deleteDoc(libraryEntry(db, 0));
   await deleteDoc(libraryEntry(adminDb, 1));
   assert(!(await getDocFromServer(libraryEntry(db, 0))).exists());
   assert(!(await getDocFromServer(libraryEntry(db, 1))).exists());
   assert((await getDocFromServer(projectChunk(reviewerDb))).exists());
-  await updateDoc(collaborationProject(adminDb), { collaborators: [] });
+  await updateDoc(collaborationProject(adminDb), { collaborators: [], fileEditors: [] });
   await denied(getDocFromServer(post(db)));
   await denied(getDocFromServer(projectChunk(db)));
   console.log('PASS: quyền trao đổi và tệp dự án, giới hạn lô tệp và thu hồi quyền.');

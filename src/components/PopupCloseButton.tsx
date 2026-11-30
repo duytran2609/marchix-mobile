@@ -18,6 +18,6 @@ export function PopupCloseButton({ label, onPress, disabled, tone }: {
 
 const useStyles = createThemedStyles(colors => StyleSheet.create({
   button: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  icon: { color: colors.ink, fontSize: 28, lineHeight: 32 },
+  icon: { color: colors.ink, fontSize: 28, lineHeight: 32, transform: [{ translateY: -3 }] },
   accent: { color: colors.accent },
 }));

@@ -6,15 +6,25 @@ import { watchProjects } from '../projects/projects';
 import type { Project } from '../projects/projects';
 import { SettingsSwitch } from './SettingsSwitch';
 
-const title = 'Xem trao đổi và tệp dự án';
+export const projectAccessTitles = {
+  collaborators: 'Xem trao đổi và tệp dự án',
+  fileEditors: 'Thêm và xóa ảnh, tệp dự án',
+} as const;
+export type ProjectAccessKind = keyof typeof projectAccessTitles;
 
-export function ProjectAccessSettings({ accountEmail, inheritsPermissions, disabled, changes, onChange }: {
+/** Map key for pending changes: the project id for viewing, `<id>::files` for adding/deleting files. */
+export const projectAccessKey = (projectId: string, kind: ProjectAccessKind) =>
+  kind === 'collaborators' ? projectId : `${projectId}::files`;
+
+export function ProjectAccessSettings({ kind = 'collaborators', accountEmail, inheritsPermissions, disabled, changes, onChange }: {
+  kind?: ProjectAccessKind;
   accountEmail: string;
   inheritsPermissions: boolean;
   disabled: boolean;
   changes: ReadonlyMap<string, boolean>;
   onChange: (projects: { id: string; persisted: boolean }[], checked: boolean) => void;
 }) {
+  const title = projectAccessTitles[kind];
   const styles = useScreenStyles();
   const [projects, setProjects] = useState<Project[]>();
   const [error, setError] = useState(false);
@@ -24,9 +34,11 @@ export function ProjectAccessSettings({ accountEmail, inheritsPermissions, disab
 
   const rows = (projects ?? []).map(project => {
     const inherited = inheritsPermissions || (accountEmail !== '' && project.ownerEmail === accountEmail);
-    const persisted = project.collaborators?.includes(accountEmail) ?? false;
-    return { id: project.id, name: project.name, inherited, persisted,
-      checked: inherited || (changes.get(project.id) ?? persisted) };
+    const persisted = project[kind]?.includes(accountEmail) ?? false;
+    const canView = inheritsPermissions || (accountEmail !== '' && project.ownerEmail === accountEmail)
+      || (changes.get(projectAccessKey(project.id, 'collaborators')) ?? (project.collaborators?.includes(accountEmail) ?? false));
+    return { id: project.id, name: project.name, inherited: inherited || (kind === 'fileEditors' && !canView), persisted,
+      checked: inherited || (canView && (changes.get(projectAccessKey(project.id, kind)) ?? persisted)) };
   });
   const editable = rows.filter(project => !project.inherited);
   const allChecked = inheritsPermissions || (rows.length > 0 && rows.every(project => project.checked));

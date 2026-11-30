@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentRef, ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '../components/EmptyState';
 import { TextInput } from '../components/TextInput';
 import { NumberStepper } from '../components/NumberStepper';
@@ -237,16 +237,19 @@ export function TaskDetailScreen({ liveTask, email, name, onBack, backLabel = 'D
       setTab(next);
     }} />
   </>;
-  const description = tab === 'description' && <View style={screenStyles.stack}>
+  const noteContent = liveTask.note ? <Text selectable style={[screenStyles.body, screenStyles.metadataValue]}>{liveTask.note}</Text>
+    : <EmptyState icon="note" message={taskUnsetLabel} />;
+  const description = tab === 'description' && <View style={[screenStyles.stack, inPopup && styles.framePane]}>
     <Text accessibilityRole="header" style={[screenStyles.cardTitle, screenStyles.metadataLabel]}>Mô tả / Yêu cầu bàn giao</Text>
-    <View style={[information.panel, styles.taskNote]}>
-      {liveTask.note ? <Text selectable style={[screenStyles.body, screenStyles.metadataValue]}>{liveTask.note}</Text>
-        : <EmptyState icon="note" message={taskUnsetLabel} />}
-    </View>
+    {inPopup ? <View style={[information.panel, styles.scrollFrame]}>
+      {/* Grows with the description, then keeps its full frame visible and scrolls inside. */}
+      <ScrollView testID="task-description-scroll" style={styles.frameScroll} contentContainerStyle={styles.frameContent}
+        showsVerticalScrollIndicator>{noteContent}</ScrollView>
+    </View> : <View style={[information.panel, styles.taskNote]}>{noteContent}</View>}
   </View>;
   const ProgressAction = inPopup ? PopupAction : Button;
   const saveProgressButton = canEdit && <ProgressAction label={busy === 'progress' ? 'Đang lưu…' : 'Lưu tiến độ'}
-    onPress={save} disabled={!!busy} />;
+    onPress={save} disabled={!!busy} style={!lockedProgress && styles.progressSave} />;
   const reportCompletionButton = canReport && <ProgressAction label={busy === 'report' ? 'Đang lưu…' : 'Báo hoàn thành'}
     disabled={!!busy || !!reportBlockReason}
     onPress={() => void changeWorkflow('report', () => reportTaskCompletion({ taskId: liveTask.id, note: reportNote }))} />;
@@ -259,16 +262,20 @@ export function TaskDetailScreen({ liveTask, email, name, onBack, backLabel = 'D
       <ChoiceButtons label="Trạng thái" items={editableStatuses.map(value => ({
         value, label: value, tone: statusTone(value, colors),
       }))} value={status} disabled={!!busy} onChange={value => setProgressDraft(draft => ({ ...draft, status: value }))} />
-      {!lockedProgress && <>
+      {lockedProgress ? saveProgressButton : <>
         <FieldLabel style={screenStyles.label} required>Tiến độ (%)</FieldLabel>
-        <NumberStepper accessibilityLabel="Tiến độ (%)" inputMode="numeric" style={screenStyles.input} max={100}
-            value={progress} editable={!busy} onChangeText={value => {
-              if (value === '' || parseTaskProgress(value) !== undefined) {
-                setProgressDraft(draft => ({ ...draft, progress: value }));
-              }
-            }} />
+        <View style={styles.progressRow}>
+          <View style={styles.progressInput}>
+            <NumberStepper accessibilityLabel="Tiến độ (%)" inputMode="numeric" style={screenStyles.input} max={100}
+              value={progress} editable={!busy} onChangeText={value => {
+                if (value === '' || parseTaskProgress(value) !== undefined) {
+                  setProgressDraft(draft => ({ ...draft, progress: value }));
+                }
+              }} />
+          </View>
+          {saveProgressButton}
+        </View>
       </>}
-      {saveProgressButton}
     </> : null}
   </>;
   const generalActions = isGeneral && <>
@@ -326,22 +333,26 @@ export function TaskDetailScreen({ liveTask, email, name, onBack, backLabel = 'D
   function renderDetail(history: ReactNode, composer: ReactNode, dismissComposer?: () => void) {
     const discussionHidden = tab !== 'discussion';
     const hasComposer = !discussionHidden && Boolean(composer);
-    const discussion = <View style={discussionHidden && styles.hidden}>{history}</View>;
+    const discussion = <View style={discussionHidden ? styles.hidden : inPopup && styles.framePane}>{history}</View>;
 
     return <View style={inPopup ? styles.popupBody : screenStyles.stack}>
       {inPopup ? <>
         <View style={[styles.popupSection, styles.popupTabs]} onTouchEnd={dismissComposer}>{header}</View>
         <View style={[styles.popupContent, hasComposer && { maxHeight: generalHeight }]}>
           <KeyboardScrollView ref={scroll} testID="task-detail-scroll"
-            style={[styles.popupScroll, !isGeneral && !hasComposer && { maxHeight: generalHeight }]}
-            contentContainerStyle={[screenStyles.stack, styles.popupScrollContent, hasComposer && styles.noBottomPadding]}
+            style={[styles.popupScroll, !isGeneral && styles.hidden]}
+            contentContainerStyle={[screenStyles.stack, styles.popupScrollContent]}
             onContentSizeChange={isGeneral ? (_, height) => setGeneralHeight(height) : undefined}
             keyboardShouldPersistTaps="handled" onTouchEnd={dismissComposer} showsVerticalScrollIndicator>
             {general && <View style={styles.popupSection}>{general}</View>}
             {generalActions}
+          </KeyboardScrollView>
+          <View testID="task-detail-pane" style={isGeneral ? styles.hidden : [screenStyles.stack, styles.popupPane,
+            !hasComposer && { maxHeight: generalHeight }, hasComposer && styles.noBottomPadding]}
+            onTouchEnd={dismissComposer}>
             {description}
             {discussion}
-          </KeyboardScrollView>
+          </View>
           {composer && <View style={discussionHidden ? styles.hidden : [styles.popupComposer, editButton && styles.noBottomPadding]}>
             {composer}
           </View>}
@@ -427,7 +438,10 @@ export function TaskDetailPopup({ id, task, email, name, onClose }: {
 }
 
 const useStyles = createThemedStyles(colors => StyleSheet.create({
-  grow: { flex: 1 },
+  grow: { flex: 1, minWidth: 0 },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  progressInput: { flex: 2, minWidth: 0 },
+  progressSave: { flex: 3, minWidth: 0 },
   popupOverlay: { flex: 1, backgroundColor: 'rgba(33, 25, 53, 0.45)' },
   popupCenter: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 12 },
   popup: { width: '100%', maxWidth: 560, flexShrink: 1, overflow: 'hidden', borderRadius: 16, backgroundColor: colors.paper },
@@ -443,6 +457,11 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   popupSection: { gap: 14 },
   popupScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   popupScrollContent: { paddingHorizontal: 16, paddingBottom: 16 },
+  popupPane: { flexShrink: 1, minHeight: 0, paddingHorizontal: 16, paddingBottom: 16 },
+  framePane: { flexShrink: 1, minHeight: 0 },
+  scrollFrame: { flexShrink: 1, minHeight: 0, paddingVertical: 0, paddingHorizontal: 0, overflow: 'hidden' },
+  frameScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
+  frameContent: { paddingHorizontal: 20, paddingVertical: 20 },
   popupComposer: { paddingHorizontal: 16, paddingBottom: 16, flexShrink: 0 },
   noBottomPadding: { paddingBottom: 0 },
   taskDetailHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
