@@ -1,19 +1,21 @@
-# Quản lý Marchix · Bản thử mobile
+# MarHub · Không gian làm việc của Marchix trên mobile
 
-Bản Expo + React Native + TypeScript dùng các collection `members` và `tasks` theo gói bàn giao ngày 09/11/2026. Nhân viên có thể cập nhật tiến độ, đánh dấu checklist và báo hoàn thành. Người giao có thể duyệt kết quả hoặc yêu cầu làm lại kèm nhận xét.
+**MarHub** là ứng dụng mobile của Quản lý Marchix, viết bằng Expo + React Native + TypeScript và dùng chung dữ liệu Firebase với bản web. Phiên bản Pilot hiện tại là **0.7.0**; xem cách cài và build ở [Dùng APK với điện thoại Android](#dùng-apk-với-điện-thoại-android).
+
+App gồm Tổng quan, Công việc, Kế hoạch tuần, Phê duyệt, KPI, Chấm công, Thu chi, Đơn từ, Phiếu lương, Dự án, Văn thư, Thông báo và Cài đặt (có **Hướng dẫn sử dụng** ngay trong app). Nhân viên cập nhật tiến độ, đánh dấu checklist, trao đổi, đính kèm tệp và báo hoàn thành. Người giao duyệt kết quả hoặc yêu cầu làm lại kèm nhận xét. Bản đầu tiên dùng các collection `members` và `tasks` theo gói bàn giao ngày 09/11/2026.
 
 ## Cấu trúc mã nguồn
 
 | Vị trí | Trách nhiệm |
 | --- | --- |
 | `index.ts`, `App.tsx` | Điểm khởi động Expo, provider và chọn giao diện theo phiên đăng nhập. |
-| `src/screens/` | Các màn hình Đăng nhập, Công việc, Chi tiết công việc, Phê duyệt, Chi tiết lượt duyệt, Dự án, Chấm công và Cài đặt. |
+| `src/screens/` | Các màn hình Đăng nhập, Tổng quan, Công việc, Chi tiết công việc, Kế hoạch tuần, Phê duyệt, Chi tiết lượt duyệt, KPI, Chấm công, Thu chi, Đơn từ, Phiếu lương, Dự án, Văn thư, Hồ sơ và Cài đặt. |
 | `src/navigation/` | `workspaceRoutes.ts` khai báo màn hình và các mục menu. `WorkspaceNavigator.tsx` chọn màn hình trong workspace và giữ bộ lọc công việc khi chuyển màn hình. |
 | `src/workspace/` | Khung workspace, thanh đầu trang và kết nối menu, thông báo với điều hướng. |
 | `src/features/` | Thành phần và logic theo nghiệp vụ như công việc, thông báo và xác thực. Popup giao việc nằm trong `features/tasks/`. |
 | `src/components/`, `src/theme/`, `src/utils/` | Giao diện dùng chung, màu và style, tiện ích tìm kiếm và ngày giờ. |
 | `src/services/firebase/` | Khởi tạo Firebase và thiết lập lưu phiên đăng nhập theo nền tảng. |
-| `functions/`, `scripts/`, `tests/` | Backend, dữ liệu mẫu và kiểm thử. |
+| `functions/`, `scripts/`, `tests/` | Backend, dữ liệu mẫu, script build APK Pilot và kiểm thử. |
 
 Khi thêm màn hình workspace, đặt component trong `src/screens/` và nối màn hình trong `WorkspaceNavigator.tsx`. Nếu màn hình có mục trên menu, khai báo mục đó trong `workspaceRoutes.ts`. Để mở Quản lý Marchix bản web, vào **Cài đặt → Chung** và chọn **Web Quản lý Marchix**.
 
@@ -51,11 +53,30 @@ Firebase Auth Emulator cấp phiên từ ID token Google mô phỏng. Functions 
 
 ## Dùng APK với điện thoại Android
 
-Bản **Quản lý Marchix Pilot 0.5.3** dùng Firebase Quản lý Marchix qua Internet. Cài APK trong `artifacts/`, rồi đăng nhập bằng tài khoản Google đã được cấp quyền trên bản web. Có thể cài đè lên Pilot 0.5.1 hoặc 0.5.2 nếu dùng cùng chứng thư ký.
+Bản **MarHub Pilot 0.7.0** (`vn.marchix.quanly.pilot`, versionCode 21) dùng Firebase Quản lý Marchix qua Internet. Cài APK `MarHub-Pilot-0.7.0.apk` trong `artifacts/`, rồi đăng nhập bằng tài khoản Google đã được cấp quyền trên bản web. Hướng dẫn dùng từng chức năng nằm trong **Cài đặt → Hướng dẫn sử dụng**.
+
+Từ bản 0.6.9, Pilot được ký bằng khóa riêng của MarHub. Máy đang cài Pilot 0.6.8 trở về trước cần gỡ app một lần rồi cài bản mới, vì Android không cho cài đè khi khác khóa ký. Dữ liệu nằm trên Firebase nên không mất, chỉ cần đăng nhập lại. Các bản sau ký cùng khóa sẽ cài đè bình thường.
 
 Bản Pilot này bật giao việc, cập nhật tiến độ và checklist, trao đổi, tệp đính kèm, báo hoàn thành, trả lại và duyệt theo quyền Firestore hiện hành. Với việc cần duyệt, người giao chọn người duyệt có quyền trước khi nhân viên báo hoàn thành. Pilot ghi trực tiếp theo cùng quy tắc với bản web.
 
 Bản mobile cập nhật dùng Cloud Function `scheduleRecurringTasks` để tạo kỳ mới lúc 00:05 giờ Việt Nam, tính từ ngày giao việc gốc. Hằng tuần lặp mỗi 7 ngày. Hằng tháng lặp cùng ngày hoặc ngày cuối tháng nếu tháng đó ngắn hơn. Trước khi phát hành Pilot, triển khai function vào dự án Firebase của Pilot và xác nhận Firestore Rules của Pilot cho phép lưu trường `repeatSchedule` khi giao việc lặp.
+
+### Build APK Pilot
+
+Trên Windows, chạy script dưới đây từ thư mục dự án. Script chạy Expo prebuild, build bản native arm64 và chép APK vào `artifacts/MarHub-Pilot-<phiên bản>.apk`. Trước mỗi lần phát hành, tăng `version` và `versionCode` của nhánh Pilot trong `app.config.js`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-pilot-apk.ps1
+```
+
+Script cần:
+
+- Bộ công cụ build trong `.expo/android-lan` (Android SDK có NDK 27.1, CMake 3.22.1, Node, cache Gradle) cùng hai tệp cấu hình công khai `pilot-public-firebase.json` và `pilot-public-oauth.txt`. Có thể truyền thư mục khác bằng `-ToolchainDir`.
+- Khóa ký Pilot tại `%USERPROFILE%\.marhub-signing\` (`marhub-pilot.jks` và `pilot-signing.properties`), hoặc truyền đường dẫn bằng `-SigningProperties`. Khóa nằm ngoài repo và không được commit. Hãy sao lưu thư mục này ở nơi an toàn. Nếu mất khóa, các bản sau không cài đè được nữa. `app.config.js` báo lỗi khi build Pilot release mà thiếu khóa, thay vì ký bằng khóa debug.
+
+SHA-1 và SHA-256 của khóa Pilot phải được thêm vào app Android `vn.marchix.quanly.pilot` trong Firebase Console. Nếu thiếu, Google Sign-In báo lỗi mã 10. Xem SHA của một APK bằng `apksigner verify --print-certs <tệp.apk>`.
+
+`app.config.js` cũng đặt `CMAKE_OBJECT_PATH_MAX=240` để đường dẫn tệp biên dịch native không vượt giới hạn 260 ký tự của Windows.
 
 ### Dùng bản Demo với Firebase Emulator
 
