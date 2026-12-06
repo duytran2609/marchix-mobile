@@ -2,6 +2,7 @@ import { defaultSchedule, workdayWeights } from '../attendance/attendance';
 import type { WorkdayWeight } from '../attendance/attendance';
 
 export type AdminSettingsTab = 'members' | 'recurring' | 'work' | 'budget' | 'payroll';
+export type GrantKey = keyof typeof grants;
 export type FieldValue = string | number | boolean;
 export type FieldValues = Record<string, FieldValue>;
 type Choice = readonly [string | number, string];
@@ -46,7 +47,6 @@ export const memberFields: Field[] = [
   { key: 'email', label: 'Email', initial: '', required: true },
   { key: 'role', label: 'Vai trò', initial: 'staff', choices: [['staff', 'Nhân viên'], ['admin', 'Quản trị']] },
   { key: 'enabled', label: 'Cho phép truy cập Marchix', initial: true },
-  ...Object.entries(grants).map(([key, label]) => ({ key, label, initial: false })),
 ];
 
 export const recurringFields: Field[] = [

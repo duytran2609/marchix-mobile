@@ -9,6 +9,28 @@ const previewUrl = process.env.MARCHIX_PREVIEW_URL ?? 'http://localhost:8081';
 
 test.use({ ...devices['iPhone 13'], defaultBrowserType: 'chromium' });
 
+type PageLike = import('@playwright/test').Page;
+
+// Time fields open a clock dial: tap the hour (outer ring 00-11, inner ring 12-23), then the minute.
+async function setTime(page: PageLike, scope: PageLike | import('@playwright/test').Locator, label: string, time: string) {
+  await scope.getByRole('button', { name: new RegExp(`^${label}:`) }).click();
+  const dialog = page.getByRole('dialog', { name: label, exact: true });
+  const [hour, minute] = time.split(':').map(Number);
+  if (hour === 24) {
+    await dialog.getByRole('button', { name: 'Cả ngày (24 giờ)' }).click();
+  } else {
+    const hourRadius = hour >= 12 ? 54 : 96;
+    const hourAngle = (hour % 12) * 30 * Math.PI / 180;
+    await dialog.getByLabel('Mặt đồng hồ chọn giờ').click({
+      position: { x: 120 + hourRadius * Math.sin(hourAngle), y: 120 - hourRadius * Math.cos(hourAngle) } });
+    const minuteAngle = minute * 6 * Math.PI / 180;
+    await dialog.getByLabel('Mặt đồng hồ chọn phút').click({
+      position: { x: 120 + 96 * Math.sin(minuteAngle), y: 120 - 96 * Math.cos(minuteAngle) } });
+  }
+  await dialog.getByRole('button', { name: 'Xong' }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 async function openTasks(page: import('@playwright/test').Page) {
   await openSection(page, 'Công việc');
 }
@@ -500,39 +522,34 @@ test('Đơn từ trong app chuyển tạm ứng đã duyệt sang Thu chi', asyn
       expect((await popup.boundingBox())!.width).toBeCloseTo(popupWidth);
       await expect(typeButton).toHaveCSS('background-color', neutralBackground);
     }
-    async function selectTimePart(label: string, value: string) {
-      await popup.getByRole('button', { name: new RegExp(`^${label}:`) }).click();
-      await page.getByRole('radiogroup', { name: label, exact: true }).getByRole('radio', { name: value, exact: true }).click();
-    }
     async function expectDateBeforeTime() {
       for (const label of ['Từ ngày', 'Đến ngày']) {
-        const [date, hour, minute] = await Promise.all([',', ' · Giờ:', ' · Phút:'].map(suffix =>
+        const [date, time] = await Promise.all([',', ':'].map(suffix =>
           popup.getByRole('button', { name: new RegExp(`^${label}${suffix}`) }).boundingBox()));
-        expect(date!.x).toBeLessThan(hour!.x);
-        expect(hour!.x).toBeLessThan(minute!.x);
+        expect(date!.x).toBeLessThan(time!.x);
       }
     }
     await expectDateBeforeTime();
     const today = todayInVietnam();
     const days = popup.getByRole('textbox', { name: 'Số ngày', exact: true });
-    await days.fill('2,5');
-    await popup.getByRole('button', { name: 'Tăng số ngày', exact: true }).click();
-    await expect(days).toHaveValue('3,5');
-    await popup.getByRole('button', { name: 'Giảm số ngày', exact: true }).click();
-    await expect(days).toHaveValue('2,5');
-    await expect(popup.getByRole('button', { name: 'Đến ngày, ' + formatTaskDate(shiftDay(today, 2)) })).toBeVisible();
+    await expect(days).toHaveCount(0);
     const dateButton = popup.getByRole('button', { name: /^Đến ngày,/ });
     await dateButton.scrollIntoViewIfNeeded();
-    const daysY = (await days.boundingBox())!.y;
     await dateButton.click();
     const dateCalendar = page.getByRole('dialog', { name: 'Đến ngày', exact: true });
     await expect(dateCalendar.getByRole('button', { name: 'Tháng sau', exact: true })).toBeVisible();
-    expect((await days.boundingBox())!.y).toBeCloseTo(daysY);
-    if (today.slice(0, 7) !== shiftDay(today, 2).slice(0, 7)) {
+    const leaveEnd = shiftDay(today, 2);
+    if (today.slice(0, 7) !== leaveEnd.slice(0, 7)) {
+      await dateCalendar.getByRole('button', { name: 'Tháng sau', exact: true }).click();
+    }
+    await dateCalendar.getByRole('button', { name: 'Ngày ' + formatTaskDate(leaveEnd), exact: true }).click();
+    await expect(popup.getByRole('button', { name: 'Đến ngày, ' + formatTaskDate(leaveEnd) })).toBeVisible();
+    await dateButton.click();
+    if (today.slice(0, 7) !== leaveEnd.slice(0, 7)) {
       await dateCalendar.getByRole('button', { name: 'Tháng trước', exact: true }).click();
     }
     await dateCalendar.getByRole('button', { name: 'Ngày ' + formatTaskDate(today), exact: true }).click();
-    await expect(days).toHaveValue('1');
+    await expect(days).toHaveCount(0);
     await selectType('Công tác');
     await expectDateBeforeTime();
     await expect(days).toHaveCount(0);
@@ -542,10 +559,8 @@ test('Đơn từ trong app chuyển tạm ứng đã duyệt sang Thu chi', asyn
       await dateCalendar.getByRole('button', { name: 'Tháng sau', exact: true }).click();
     }
     await dateCalendar.getByRole('button', { name: 'Ngày ' + formatTaskDate(tripEnd), exact: true }).click();
-    await selectTimePart('Từ ngày · Giờ', '08');
-    await selectTimePart('Từ ngày · Phút', '15');
-    await selectTimePart('Đến ngày · Giờ', '12');
-    await selectTimePart('Đến ngày · Phút', '30');
+    await setTime(page, popup, 'Từ ngày', '08:15');
+    await setTime(page, popup, 'Đến ngày', '12:30');
     const tripReason = 'Công tác kiểm thử ' + Date.now();
     await popup.getByLabel('Địa điểm công tác').fill('Hà Nội');
     await popup.getByLabel('Mục đích / nội dung công tác').fill(tripReason);
@@ -559,17 +574,16 @@ test('Đơn từ trong app chuyển tạm ứng đã duyệt sang Thu chi', asyn
       from: { stringValue: '08:15' }, to: { stringValue: '12:30' },
     });
     await page.getByTestId(`request-${tripId}`).click();
-    await expect(page.getByRole('button', { name: 'Từ ngày · Giờ: 08', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Đến ngày · Phút: 30', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Từ ngày: 08:15', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Đến ngày: 12:30', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Đóng đơn' }).click();
     await page.getByRole('button', { name: '+ Tạo đơn' }).click();
     await selectType('Làm thêm giờ');
     await expect(popup.getByRole('button', { name: /^Ngày,/ })).toBeVisible();
     await expect(popup.getByRole('button', { name: /^Đến ngày,/ })).toHaveCount(0);
-    await selectTimePart('Số giờ làm thêm · Giờ', '24');
-    await expect(popup.getByRole('button', { name: 'Số giờ làm thêm · Phút: 00', exact: true })).toBeDisabled();
-    await selectTimePart('Số giờ làm thêm · Giờ', '01');
-    await selectTimePart('Số giờ làm thêm · Phút', '15');
+    await setTime(page, popup, 'Số giờ làm thêm', '24:00');
+    await expect(popup.getByRole('button', { name: 'Số giờ làm thêm: 24:00', exact: true })).toBeVisible();
+    await setTime(page, popup, 'Số giờ làm thêm', '01:15');
     const taskTitle = 'Kiểm tra giao diện trên điện thoại';
     await popup.getByRole('button', { name: /^Công việc phụ trách:/ }).click();
     const taskDropdown = page.getByRole('dialog', { name: 'Công việc phụ trách', exact: true });
@@ -933,20 +947,13 @@ test('Chấm công trong app, kiểm tra bán kính và điều chỉnh công t�
     const editor = admin.getByRole('dialog', { name: 'Sửa công', exact: true });
     await expect(editor).toContainText('Nhân viên: Nhân viên demo');
     await expect(editor.getByText('Ngày: ' + fullDateLabel, { exact: true })).toBeVisible();
-    for (const [label, value] of [
-      ['Giờ vào điều chỉnh · Giờ', '08'],
-      ['Giờ vào điều chỉnh · Phút', '30'],
-      ['Giờ ra điều chỉnh · Giờ', '08'],
-    ]) {
-      await editor.getByRole('button', { name: new RegExp('^' + label + ':') }).click();
-      await admin.getByRole('radiogroup', { name: label }).getByRole('radio', { name: value, exact: true }).click();
-    }
+    await setTime(admin, editor, 'Giờ vào điều chỉnh', '08:30');
+    await setTime(admin, editor, 'Giờ ra điều chỉnh', '08:00');
     await admin.getByRole('radio', { name: '1', exact: true }).click();
     await admin.getByLabel('Lý do điều chỉnh').fill(adjustmentReason);
     await admin.getByRole('button', { name: 'Lưu điều chỉnh' }).click();
     await expect(editor.getByRole('alert')).toHaveText('Giờ ra không được trước giờ vào.');
-    await editor.getByRole('button', { name: 'Giờ ra điều chỉnh · Giờ: 08', exact: true }).click();
-    await admin.getByRole('radiogroup', { name: 'Giờ ra điều chỉnh · Giờ' }).getByRole('radio', { name: '17', exact: true }).click();
+    await setTime(admin, editor, 'Giờ ra điều chỉnh', '17:00');
     await admin.getByRole('button', { name: 'Lưu điều chỉnh' }).click();
     await expect(page.getByText(new RegExp(adjustmentReason)).first()).toBeVisible();
     const personalRow = page.getByRole('table').getByRole('row').filter({ hasText: adjustmentReason });
@@ -995,8 +1002,7 @@ test('Chấm công trong app, kiểm tra bán kính và điều chỉnh công t�
     const attendanceConfirmation = admin.getByRole('alertdialog', { name: 'Xác nhận xóa bản ghi chấm công' });
     await expect(attendanceConfirmation).toContainText(`Nhân viên demo ngày ${fullDateLabel}`);
     await attendanceConfirmation.getByRole('button', { name: 'Hủy' }).click();
-    await expect(editor.getByRole('button', { name: 'Giờ vào điều chỉnh · Giờ: 08', exact: true })).toBeVisible();
-    await expect(editor.getByRole('button', { name: 'Giờ vào điều chỉnh · Phút: 30', exact: true })).toBeVisible();
+    await expect(editor.getByRole('button', { name: 'Giờ vào điều chỉnh: 08:30', exact: true })).toBeVisible();
     await deleteAttendance.click();
     await attendanceConfirmation.getByRole('button', { name: 'Xác nhận xóa', exact: true }).click();
     await expect(attendanceConfirmation).toBeHidden();
@@ -1668,7 +1674,7 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     await expect(drawerAvatar).toHaveCSS('border-top-width', '1px');
     await expect(drawerAvatar).toHaveCSS('border-top-color', 'rgb(0, 0, 0)');
     await settingsDrawer.getByRole('button', { name: 'Cài đặt' }).click();
-    const labels = ['Chung', 'Tài khoản', 'Chi cố định', 'Công & việc', 'Ngân sách', 'Lương & BH'];
+    const labels = ['Chung', 'Tài khoản', 'Phân quyền', 'Chi cố định', 'Công & việc', 'Ngân sách', 'Lương & BH'];
     await expect(page.getByRole('tab')).toHaveText(labels);
 
     await openTab(labels[1]);
@@ -1676,13 +1682,8 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     const accountPopup = page.getByRole('dialog', { name: 'Thêm tài khoản', exact: true });
     await accountPopup.getByRole('textbox', { name: 'Tên hiển thị' }).fill('Nhân viên kiểm thử');
     await accountPopup.getByRole('textbox', { name: 'Email', exact: true }).fill(memberEmail);
-    const projectSwitch = { name: 'Xem trao đổi và tệp dự án', exact: true };
-    const addProjectAccess = accountPopup.getByRole('switch', projectSwitch);
-    await expect(addProjectAccess).toBeEnabled();
-    await expect(accountPopup.getByRole('switch', { name: 'Marchix Mobile · Demo', exact: true })).toHaveCount(0);
-    await expect(addProjectAccess).toHaveAttribute('aria-checked', 'false');
-    await addProjectAccess.click();
-    await expect(addProjectAccess).toHaveAttribute('aria-checked', 'true');
+    await expect(accountPopup.getByRole('switch')).toHaveCount(1);
+    await expect(accountPopup.getByRole('switch', { name: 'Xem trao đổi và tệp dự án', exact: true })).toHaveCount(0);
     await accountPopup.getByRole('button', { name: 'Lưu cài đặt' }).click();
     await expect(accountPopup).toBeHidden();
     await expect.poll(async () => (await read(`members/${memberEmail}`))?.role?.stringValue).toBe('staff');
@@ -1695,13 +1696,27 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     await expect(editAccountPopup.getByRole('textbox', { name: 'Tên hiển thị' })).toHaveCount(0);
     await expect(editAccountPopup.getByRole('textbox', { name: 'Email', exact: true })).toHaveCount(0);
     await expect(editAccountPopup.getByRole('button', { name: 'Hủy', exact: true })).toHaveCount(0);
-    const editProjectAccess = editAccountPopup.getByRole('switch', projectSwitch);
-    await expect(editProjectAccess).toHaveAttribute('aria-checked', 'true');
-    await editProjectAccess.click();
+    await expect(editAccountPopup.getByRole('switch', { name: 'Duyệt công việc', exact: true })).toHaveCount(0);
     await editAccountPopup.getByRole('button', { name: 'Lưu cài đặt' }).click();
     await expect(editAccountPopup).toBeHidden();
 
     await openTab(labels[2]);
+    await page.getByRole('button', { name: 'Theo tài khoản', exact: true }).click();
+    const projectSwitch = { name: 'Xem trao đổi và tệp dự án', exact: true };
+    for (const checked of [false, true]) {
+      await page.getByRole('button', { name: 'Phân quyền Nhân viên kiểm thử', exact: true }).click();
+      const permissionPopup = page.getByRole('dialog', { name: 'Phân quyền Nhân viên kiểm thử', exact: true });
+      const projectAccess = permissionPopup.getByRole('switch', projectSwitch);
+      await expect(projectAccess).toBeEnabled();
+      await expect(permissionPopup.getByRole('switch', { name: 'Marchix Mobile · Demo', exact: true })).toHaveCount(0);
+      await expect(projectAccess).toHaveAttribute('aria-checked', String(checked));
+      await projectAccess.click();
+      await expect(projectAccess).toHaveAttribute('aria-checked', String(!checked));
+      await permissionPopup.getByRole('button', { name: 'Lưu phân quyền' }).click();
+      await expect(permissionPopup).toBeHidden();
+    }
+
+    await openTab(labels[3]);
     const expenseTable = page.getByRole('table', { name: 'Bảng chi phí cố định' });
     const emptyExpenses = page.getByText('Chưa có khoản chi cố định.', { exact: true });
     await expect(emptyExpenses).toBeVisible();
@@ -1739,7 +1754,7 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     await expect(expenseTable).toBeHidden();
     expect((await fetch(`${base}/recurring/${recurringId}`, { headers })).status).toBe(404);
 
-    await openTab(labels[3]);
+    await openTab(labels[4]);
     const gpsToggle = page.getByRole('switch', { name: 'Chỉ cho chấm công tại văn phòng (GPS)', exact: true });
     const workHeading = page.getByRole('heading', { name: 'Chấm công & công việc' });
     const workPanel = workHeading.locator('..');
@@ -1777,27 +1792,23 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     await expect(saveWork).toBeInViewport({ ratio: 1 });
     await expect(inlineSaveWork).toHaveCount(0);
     const reminderToggle = page.getByRole('switch', { name: 'Nhắc quên chấm công', exact: true });
-    const remindInHour = page.getByRole('button', { name: /^Nhắc quên chấm vào lúc – Giờ:/ });
-    const remindInMinute = page.getByRole('button', { name: /^Nhắc quên chấm vào lúc – Phút:/ });
-    const remindOutHour = page.getByRole('button', { name: /^Nhắc quên chấm ra lúc – Giờ:/ });
-    const remindOutMinute = page.getByRole('button', { name: /^Nhắc quên chấm ra lúc – Phút:/ });
+    const remindIn = page.getByRole('button', { name: /^Nhắc quên chấm vào lúc:/ });
+    const remindOut = page.getByRole('button', { name: /^Nhắc quên chấm ra lúc:/ });
     await expect(reminderToggle).toHaveAttribute('aria-checked', 'false');
-    await expect(remindInHour).toHaveCount(0);
-    await expect(remindOutHour).toHaveCount(0);
+    await expect(remindIn).toHaveCount(0);
+    await expect(remindOut).toHaveCount(0);
     await reminderToggle.click();
     await expect(reminderToggle).toHaveAttribute('aria-checked', 'true');
-    const reminderBoxes = await Promise.all([remindInHour, remindInMinute, remindOutHour, remindOutMinute]
+    const reminderBoxes = await Promise.all([remindIn, remindOut]
       .map(button => button.boundingBox()));
     expect(reminderBoxes.every(box => box?.y === reminderBoxes[0]?.y)).toBe(true);
     expect(reminderBoxes[0]!.y).toBeGreaterThan((await reminderToggle.boundingBox())!.y);
     expect(reminderBoxes[0]!.y).toBeLessThan((await gpsToggle.boundingBox())!.y);
-    await remindInMinute.click();
-    await page.getByRole('radiogroup', { name: 'Nhắc quên chấm vào lúc – Phút' })
-      .getByRole('radio', { name: '35', exact: true }).click();
+    await setTime(page, page, 'Nhắc quên chấm vào lúc', '08:35');
     await reminderToggle.click();
-    await expect(remindInMinute).toHaveCount(0);
+    await expect(remindIn).toHaveCount(0);
     await reminderToggle.click();
-    await expect(remindInMinute).toHaveAccessibleName('Nhắc quên chấm vào lúc – Phút: 35');
+    await expect(remindIn).toHaveAccessibleName('Nhắc quên chấm vào lúc: 08:35');
     const thumb = gpsToggle.getByTestId('settings-switch-thumb');
     const officeCoordinates = page.getByRole('heading', { name: 'Tọa độ văn phòng', exact: true });
     const latitude = page.getByRole('textbox', { name: 'Vĩ độ (độ)', exact: true });
@@ -1829,17 +1840,14 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     expect(radiusBox.y + radiusBox.height / 2).toBeCloseTo(radiusLabelBox.y + radiusLabelBox.height / 2, 0);
     await expect(latitude.locator('../../..').getByText('°', { exact: true })).toBeVisible();
     await expect(longitude.locator('../../..').getByText('°', { exact: true })).toBeVisible();
-    const shiftHour = page.getByRole('button', { name: /^Giờ vào ca – Giờ:/ });
-    const shiftOutHour = page.getByRole('button', { name: /^Giờ ra ca – Giờ:/ });
+    const shiftHour = page.getByRole('button', { name: /^Giờ vào ca:/ });
+    const shiftOutHour = page.getByRole('button', { name: /^Giờ ra ca:/ });
     await expect(page.getByRole('heading', { name: 'Giờ vào/ra ca' })).toBeVisible();
     const shiftInPosition = (await shiftHour.boundingBox())!;
     const shiftOutPosition = (await shiftOutHour.boundingBox())!;
     expect(shiftInPosition.y).toBe(shiftOutPosition.y);
     expect(shiftInPosition.x).toBeLessThan(shiftOutPosition.x);
-    await shiftHour.click();
-    await page.getByRole('radio', { name: '08', exact: true }).click();
-    await page.getByRole('button', { name: /^Giờ vào ca – Phút:/ }).click();
-    await page.getByRole('radio', { name: '15', exact: true }).click();
+    await setTime(page, page, 'Giờ vào ca', '08:15');
     const graceInput = page.getByRole('textbox', { name: 'Phút đi muộn cho phép', exact: true });
     const graceLabelPosition = (await page.getByText(/^Phút đi muộn cho phép/).boundingBox())!;
     const graceInputPosition = (await graceInput.boundingBox())!;
@@ -1852,19 +1860,16 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     await page.getByRole('radiogroup', { name: 'Thứ 2' }).getByRole('radio', { name: 'Nửa ngày' }).click();
     await expect(monday).toHaveAccessibleName('Thứ 2: Nửa ngày');
     const inputFontSize = await latitude.evaluate(input => getComputedStyle(input).fontSize);
-    await expect(shiftHour.getByText('08', { exact: true })).toHaveCSS('font-size', inputFontSize);
+    await expect(shiftHour.getByText('08:15', { exact: true })).toHaveCSS('font-size', inputFontSize);
     await expect(monday.getByText('Nửa ngày', { exact: true })).toHaveCSS('font-size', inputFontSize);
     await expect(page.getByRole('heading', { name: 'Thời gian nghỉ trưa' })).toBeVisible();
-    const lunchStart = page.getByRole('button', { name: /^Nghỉ trưa từ – Giờ:/ });
-    const lunchEnd = page.getByRole('button', { name: /^Nghỉ trưa đến – Giờ:/ });
+    const lunchStart = page.getByRole('button', { name: /^Nghỉ trưa từ:/ });
+    const lunchEnd = page.getByRole('button', { name: /^Nghỉ trưa đến:/ });
     const fromPosition = (await lunchStart.boundingBox())!;
     const untilPosition = (await lunchEnd.boundingBox())!;
     expect(fromPosition.y).toBe(untilPosition.y);
     expect(fromPosition.x).toBeLessThan(untilPosition.x);
-    await lunchStart.click();
-    await page.getByRole('radio', { name: '12', exact: true }).click();
-    await page.getByRole('button', { name: /^Nghỉ trưa từ – Phút:/ }).click();
-    await page.getByRole('radio', { name: '15', exact: true }).click();
+    await setTime(page, page, 'Nghỉ trưa từ', '12:15');
     const overrideDate = todayInVietnam();
     const overrideLabel = formatTaskDate(overrideDate);
     await page.getByRole('button', { name: 'Thiết lập ngày cụ thể', exact: true }).click();
@@ -1901,9 +1906,9 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     });
     await openTab(labels[0]);
     await expect(latitude).toHaveCount(0);
-    await openTab(labels[3]);
+    await openTab(labels[4]);
     await expect(reminderToggle).toHaveAttribute('aria-checked', 'true');
-    await expect(remindInMinute).toHaveAccessibleName('Nhắc quên chấm vào lúc – Phút: 35');
+    await expect(remindIn).toHaveAccessibleName('Nhắc quên chấm vào lúc: 08:35');
     await expect(latitude).toHaveValue('-12.345');
     await expect(longitude).toHaveValue('-98.765');
     await expect(radius).toHaveValue('250');
@@ -1972,7 +1977,7 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     await expect(page.getByText(/Ca làm việc:\s*Ngày nghỉ/)).toBeVisible();
     await page.getByRole('button', { name: 'Mở menu' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cài đặt', exact: true }).click();
-    await openTab(labels[3]);
+    await openTab(labels[4]);
     await page.getByRole('button', { name: 'Thiết lập ngày cụ thể', exact: true }).click();
     await dayButton(overrideDate, 'Nghỉ').tap();
     await calendar.getByRole('button', { name: 'Dùng lại lịch cố định' }).click();
@@ -1989,8 +1994,8 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     await radius.fill('');
     await gpsToggle.click();
     await reminderToggle.click();
-    await expect(remindInMinute).toHaveCount(0);
-    await expect(remindOutMinute).toHaveCount(0);
+    await expect(remindIn).toHaveCount(0);
+    await expect(remindOut).toHaveCount(0);
     await expect(latitude).toHaveCount(0);
     await expect(longitude).toHaveCount(0);
     await expect(radius).toHaveCount(0);
@@ -2006,12 +2011,12 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     await expect(dayButton(overrideDate).getByTestId('calendar-day-marker')).toHaveCount(0);
     await calendar.getByRole('button', { name: 'Đóng lịch' }).click();
 
-    await openTab(labels[4]);
+    await openTab(labels[5]);
     await page.getByRole('textbox', { name: 'Chi phí cố định (VNĐ)', exact: true }).fill('125000');
     await page.getByRole('button', { name: 'Lưu ngân sách' }).click();
     await expect.poll(async () => (await read('settings/budget'))?.['Chi phí cố định']?.integerValue).toBe('125000');
 
-    await openTab(labels[5]);
+    await openTab(labels[6]);
     await expect(page.getByRole('heading', { name: 'Lương & bảo hiểm', exact: true })).toBeVisible();
     await page.getByRole('textbox', { name: 'Ngày công chuẩn' }).fill('25');
     await page.getByRole('button', { name: 'Lưu cài đặt' }).click();
@@ -2099,7 +2104,6 @@ test('Quản trị viên xem và mở được công việc của thành viên k
     ['Vướng', 'rgb(251, 232, 229)', 'rgb(158, 52, 43)'],
     ['Chờ duyệt', 'rgb(253, 241, 215)', 'rgb(128, 81, 12)'],
     ['Xong', 'rgb(221, 243, 237)', 'rgb(11, 97, 85)'],
-    ['Quá hạn', 'rgb(240, 234, 253)', 'rgb(96, 65, 189)'],
   ]) {
     const card = page.getByLabel(new RegExp(`^${label}: \\d+ công việc$`));
     const count = card.getByText(/^\d+$/);
@@ -2112,12 +2116,9 @@ test('Quản trị viên xem và mở được công việc của thành viên k
   }
   await expect(page.getByLabel(/^(Chưa xong|Khác|Đã xong): \d+ công việc$/)).toHaveCount(0);
   expect(statBoxes.slice(0, 3).map(box => box.y)).toEqual(Array(3).fill(statBoxes[0].y));
-  expect(statBoxes.slice(3).map(box => box.y)).toEqual(Array(3).fill(statBoxes[3].y));
+  expect(statBoxes.slice(3).map(box => box.y)).toEqual(Array(2).fill(statBoxes[3].y));
   expect(statBoxes[3].y).toBeGreaterThan(statBoxes[0].y);
-  for (let column = 0; column < 3; column++) {
-    expect(statBoxes[column].x).toBeCloseTo(statBoxes[column + 3].x);
-    expect(statBoxes[column].width).toBeCloseTo(statBoxes[column + 3].width);
-  }
+  await expect(page.getByLabel(/^Quá hạn: \d+ công việc$/)).toHaveCount(0);
   const title = 'Việc riêng của đồng nghiệp';
   await page.getByRole('button', { name: `Mở công việc: ${title}` }).click();
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
@@ -2212,11 +2213,10 @@ test('Công việc giữ bộ lọc và chế độ Kanban khi mở chi tiết',
   const card = page.getByRole('button', { name: `Mở công việc: ${task}` });
 
   await search.fill('cap nhat huong dan');
-  await expect(page.getByRole('heading', { name: '1 công việc' })).toBeVisible();
   await expect(card).toBeVisible();
 
   await status.scrollIntoViewIfNeeded();
-  const results = page.getByRole('heading', { name: '1 công việc', exact: true });
+  const results = page.getByLabel('Kiểu xem công việc', { exact: true });
   const resultsTop = (await results.boundingBox())!.y;
   const statusBox = (await status.boundingBox())!;
   const assigneeBox = (await assignee.boundingBox())!;

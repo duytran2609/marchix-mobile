@@ -321,7 +321,6 @@ export function TaskAssignmentForm({ email, task, initial, onClose, onSaved }: {
             <View style={styles.formBody}>
               <KeyboardScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
                 {tab === 'main' ? <>
-                {!task ? <Text style={styles.muted}>Mỗi người được chọn sẽ nhận một công việc riêng.</Text> : null}
                 <View style={styles.field}>
                   <FieldLabel style={styles.label} required>Tên công việc</FieldLabel>
                   <TextInput accessibilityLabel="Tên công việc" style={styles.input} value={title} editable={!saving}

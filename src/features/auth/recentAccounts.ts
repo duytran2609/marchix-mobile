@@ -5,6 +5,12 @@ export type RecentAccount = { email: string; name: string; photoURL: string | nu
 
 const storageKey = `marchix:recent-accounts:v1:${auth.app.options.projectId}`;
 const maxAccounts = 3;
+export const rememberAccountsKey = 'marchix:remember-accounts:v1';
+
+// Device-wide preference: when off, signed-in accounts are not stored for quick sign-in. Defaults to on.
+async function rememberingEnabled() {
+  return (await AsyncStorage.getItem(rememberAccountsKey).catch(() => null)) !== 'off';
+}
 let pendingWrite = Promise.resolve();
 
 function isRecentAccount(value: unknown): value is RecentAccount {
@@ -41,6 +47,7 @@ function withoutAccount(accounts: RecentAccount[], email: string) {
 
 export function rememberAccount(account: RecentAccount) {
   void queueWrite(async () => {
+    if (!await rememberingEnabled()) return;
     const others = withoutAccount(await readAccounts(), account.email);
     const updated = [account, ...others].slice(0, maxAccounts);
     await AsyncStorage.setItem(storageKey, JSON.stringify(updated));

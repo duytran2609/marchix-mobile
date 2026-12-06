@@ -5,7 +5,7 @@ import { PopupHeader } from '../../components/PopupHeader';
 import { PopupAction, popupActionText } from '../../components/PopupBody';
 import { createThemedStyles } from '../../theme/theme';
 import { dateKey } from '../attendance/attendance';
-import { hasAttendanceRecord } from '../attendance/attendanceStore';
+import { hasAttendanceRecord, missedAttendanceStreak } from '../attendance/attendanceStore';
 import { canAct, cashStatus, watchCash } from '../cash/cash';
 import type { CashAccess } from '../cash/cash';
 import { canActOnRequest, pendingRequest, watchRequests } from '../requests/requests';
@@ -15,8 +15,8 @@ import type { Task } from '../tasks/tasks';
 
 type ReminderRow = { id: string; text: string; overdue?: boolean };
 export function StartupReminder({
-  name, email, isAdmin, canReadCash, canReviewCash, canReviewRequests, onClose, onCheckIn,
-}: CashAccess & { name: string; canReviewRequests: boolean; onClose: () => void; onCheckIn: (date: string) => void }) {
+  name, email, isAdmin, canReadCash, canReviewCash, canReviewRequests, missedStreak, onClose, onCheckIn,
+}: CashAccess & { name: string; canReviewRequests: boolean; missedStreak: number | null; onClose: () => void; onCheckIn: (date: string) => void }) {
   const styles = useStyles();
   const [reminder, setReminder] = useState<{ rows: ReminderRow[]; checkInDate: string | null } | null>(null);
   const loaded = reminder !== null;
@@ -29,10 +29,12 @@ export function StartupReminder({
     let cash = isAdmin || canReviewCash ? undefined : 0;
     let requests = isAdmin || canReviewRequests ? undefined : 0;
     let checkInDate: string | null | undefined;
+    let missedDays: number | undefined = missedStreak === null ? 0 : undefined;
     let active = true;
 
     function publish() {
-      if (!active || !tasks || cash === undefined || requests === undefined || checkInDate === undefined) return;
+      if (!active || !tasks || cash === undefined || requests === undefined || checkInDate === undefined ||
+        missedDays === undefined) return;
       const today = todayInVietnam();
       const open = tasks.filter(task => editableStatus(task.status) && task.due);
       const mine = open.filter(task => task.assigneeEmail === email);
@@ -59,6 +61,9 @@ export function StartupReminder({
           next.push({ id: 'team-overdue', overdue: true, text: `Nhân viên đang có ${teamOverdue.length} việc quá hạn${people}.` });
         }
       }
+      if (missedStreak !== null && missedDays >= missedStreak) {
+        next.unshift({ id: 'missed-streak', overdue: true, text: `Bạn đã quên chấm công ${missedDays} ngày làm việc liên tiếp.` });
+      }
       if (checkInDate) next.unshift({ id: 'check-in', text: 'Bạn chưa chấm công vào hôm nay.' });
       setReminder({ rows: next, checkInDate });
     }
@@ -84,8 +89,12 @@ export function StartupReminder({
       exists => { checkInDate = exists ? null : attendanceDate; publish(); },
       () => { checkInDate = null; publish(); },
     );
+    if (missedStreak !== null) {
+      void missedAttendanceStreak(email, attendanceDate).then(
+        days => { missedDays = days; publish(); }, () => { missedDays = 0; publish(); });
+    }
     return () => { active = false; stopTasks(); stopCash?.(); stopRequests?.(); };
-  }, [email, isAdmin, canReadCash, canReviewCash, canReviewRequests, loaded]);
+  }, [email, isAdmin, canReadCash, canReviewCash, canReviewRequests, missedStreak, loaded]);
 
   useEffect(() => {
     if (reminder?.rows.length === 0) onClose();

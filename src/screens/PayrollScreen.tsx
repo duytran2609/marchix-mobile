@@ -194,10 +194,6 @@ export function PayrollScreen({ email, isAdmin, initialMonth, onOpenAdvance }: {
             disabled={busy} style={{ flex: 1 }} onChange={value => setMonth(value + '-' + monthNumber)} />
         </View>
         {!!displayRows.length && <>
-          <Text style={styles.cardTitle}>
-            <Text style={styles.metadataLabel}>Tổng thực nhận: </Text>
-            <Text style={[styles.metadataValue, { fontSize: 24 }]}>{total('net')}</Text>
-          </Text>
           <Text style={[styles.body, styles.metadataValue]}>
             <Text style={styles.metadataLabel}>Tổng thu nhập: </Text>
             <Text style={{ color: colors.success }}>{total('gross')}</Text>
@@ -205,6 +201,10 @@ export function PayrollScreen({ email, isAdmin, initialMonth, onOpenAdvance }: {
           <Text style={[styles.body, styles.metadataValue]}>
             <Text style={styles.metadataLabel}>Tổng chi phí: </Text>
             <Text style={{ color: colors.danger }}>{total('companyCost')}</Text>
+          </Text>
+          <Text style={styles.cardTitle}>
+            <Text style={styles.metadataLabel}>Tổng thực nhận: </Text>
+            <Text style={[styles.metadataValue, { fontSize: 24 }]}>{total('net')}</Text>
           </Text>
         </>}
         {hasDraft &&

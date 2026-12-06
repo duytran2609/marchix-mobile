@@ -9,6 +9,7 @@ import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'rea
 import { TextInput } from '../../components/TextInput';
 import { ClickableCardHeader } from '../../components/CardChevron';
 import { Dropdown } from '../../components/Dropdown';
+import { TimeFields } from '../../components/TimeFields';
 import { Button } from '../../components/Button';
 import { FieldLabel } from '../../components/FieldLabel';
 import { NumberStepper } from '../../components/NumberStepper';
@@ -20,26 +21,17 @@ import { inputTextStyle, useScreenStyles } from '../../theme/screenStyles';
 import { useTheme } from '../../theme/theme';
 import { readWorkdayOverrides } from '../attendance/attendance';
 import type { WorkdayWeight } from '../attendance/attendance';
-import { attendanceReminderFields, budgetFields, grants, lunchFields, memberFields, officeLocationFields,
+import { attendanceReminderFields, budgetFields, lunchFields, memberFields, officeLocationFields,
   payrollFields, readFields, recurringFields, shiftFields, validateFields, workFields } from './adminSettingsFields';
 import type { AdminSettingsTab, Field, FieldValue, FieldValues } from './adminSettingsFields';
 import { loadProjectChoices, loadSettings, protectedOwner, removeRecurring, saveMember, saveRecurring, saveSettings } from './adminSettingsStore';
 import type { SettingsRow } from './adminSettingsStore';
-import { ProjectAccessSettings, projectAccessKey } from './ProjectAccessSettings';
-import type { ProjectAccessKind } from './ProjectAccessSettings';
 import { RecurringExpenseTable } from './RecurringExpenseTable';
 import { SettingsSwitch } from './SettingsSwitch';
 import { WorkdayOverrideSettings } from './WorkdayOverrideSettings';
 
 const documentFields = { work: workFields, budget: budgetFields, payroll: payrollFields };
 const emptyRow: SettingsRow = { id: '', data: {} };
-const clockChoices = (count: number) => Array.from({ length: count }, (_, index) => {
-  const value = String(index).padStart(2, '0');
-  return { value, label: value };
-});
-const hours = clockChoices(24);
-const minutes = clockChoices(60);
-const optionalHours = [{ value: '', label: 'Để trống' }, ...hours];
 const attendanceReminderToggle: Field = { key: 'attendanceReminder', label: 'Nhắc quên chấm công', initial: false };
 type RenderPage = (content: ReactNode, saveButton?: ReactNode) => ReactNode;
 
@@ -47,17 +39,10 @@ function TimeSettingsField({ field, value, disabled, onChange, label = field.lab
   field: Field; value: FieldValue; disabled: boolean; onChange: (next: string) => void; label?: string; compact?: boolean;
 }) {
   const ui = useScreenStyles();
-  const [hour = '', minute = ''] = String(value).split(':');
   return <View style={[fieldStyles.plain, compact && fieldStyles.compactTimeField]}>
     <FieldLabel style={ui.label} required={field.required}>{label}</FieldLabel>
-    <View style={[fieldStyles.clockRow, compact && fieldStyles.compactClock]}>
-      <Dropdown label={`${field.label} – Giờ`} compact={compact} hideLabel highlightSelection={false} style={fieldStyles.clockPart}
-        valueTextStyle={inputTextStyle} value={hour} choices={field.required ? hours : optionalHours} fallbackLabel="Giờ" disabled={disabled}
-        onChange={next => onChange(next ? `${next}:${minute || '00'}` : '')} />
-      <Dropdown label={`${field.label} – Phút`} compact={compact} hideLabel highlightSelection={false} style={fieldStyles.clockPart}
-        valueTextStyle={inputTextStyle} value={minute} choices={minutes} fallbackLabel="Phút" disabled={disabled || !hour}
-        onChange={next => onChange(`${hour}:${next}`)} />
-    </View>
+    <TimeFields label={field.label} value={String(value)} compact={compact} required={field.required}
+      disabled={disabled} onChange={onChange} />
   </View>;
 }
 
@@ -133,8 +118,7 @@ function SettingsField({ tab, field, value, disabled, onChange }: {
 
 function SettingsForm({ tab, fields, row, email, onSave, onCancel, popupTitle, renderPage }: {
   tab: AdminSettingsTab; fields: Field[]; row: SettingsRow; email: string;
-  onSave: (values: FieldValues, overrides: Record<string, WorkdayWeight | null>,
-    projectAccess: ReadonlyMap<string, boolean>) => Promise<void>;
+  onSave: (values: FieldValues, overrides: Record<string, WorkdayWeight | null>) => Promise<void>;
 } & (
   { popupTitle: string; onCancel: () => void; renderPage?: never } |
   { renderPage: RenderPage; popupTitle?: never; onCancel?: never }
@@ -143,13 +127,12 @@ function SettingsForm({ tab, fields, row, email, onSave, onCancel, popupTitle, r
   const { colors } = useTheme();
   const toast = useToast();
   const [draft, setDraft] = useState(() => {
-    const { days, grants, ...data } = row.data;
+    const { days, ...data } = row.data;
     if (tab === 'work' && days && typeof days === 'object') {
       for (const [day, value] of Object.entries(days)) data[`day${day}`] = value;
     }
     if (tab === 'members') {
       data.email ||= row.id;
-      if (Array.isArray(grants)) for (const grant of grants) data[grant] = true;
     }
     return readFields(fields, data);
   });
@@ -157,7 +140,6 @@ function SettingsForm({ tab, fields, row, email, onSave, onCancel, popupTitle, r
     tab === 'work' && Boolean(row.data.remindIn || row.data.remindOut));
   const [savedOverrides] = useState(() => readWorkdayOverrides(row.data.dayOverrides));
   const [overrides, setOverrides] = useState(savedOverrides);
-  const [projectAccess, setProjectAccess] = useState(() => new Map<string, boolean>());
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const protectedAccount = tab === 'members' && [protectedOwner, email].some(account =>
@@ -188,8 +170,6 @@ function SettingsForm({ tab, fields, row, email, onSave, onCancel, popupTitle, r
     if (!lock.current) onCancel?.();
   }
 
-  const permissionFields = tab === 'members' ? fields.filter(field => Object.keys(grants).includes(field.key)) : [];
-  const inheritsPermissions = protectedAccount || draft.role === 'admin';
   const workdayFields = tab === 'work' ? fields.filter(field => /^day[0-6]$/.test(field.key)) : [];
   function changeField(key: string, value: FieldValue) {
     setDraft(current => ({ ...current, [key]: value }));
@@ -213,12 +193,12 @@ function SettingsForm({ tab, fields, row, email, onSave, onCancel, popupTitle, r
     for (const day of dates) {
       if (overrides[day] !== savedOverrides[day]) changes[day] = overrides[day] ?? null;
     }
-    await onSave(values, changes, projectAccess);
+    await onSave(values, changes);
   }
 
-  function renderField(field: Field, inherited = false) {
-    return <SettingsField key={field.key} tab={tab} field={field} value={inherited ? true : draft[field.key]}
-      disabled={busy || inherited || (protectedAccount && ['role', 'enabled'].includes(field.key))}
+  function renderField(field: Field) {
+    return <SettingsField key={field.key} tab={tab} field={field} value={draft[field.key]}
+      disabled={busy || (protectedAccount && ['role', 'enabled'].includes(field.key))}
       onChange={value => changeField(field.key, value)} />;
   }
 
@@ -234,25 +214,7 @@ function SettingsForm({ tab, fields, row, email, onSave, onCancel, popupTitle, r
     onPress={() => void run(save, 'Không lưu được cài đặt. Kiểm tra kết nối hoặc quyền truy cập.')} />;
   const content = (
     <View style={ui.stack}>
-      {fields.filter(field => !permissionFields.includes(field)).map(field => {
-        if (tab === 'members' && field.key === 'enabled') return <View key={field.key} style={fieldStyles.permissions}>
-          {renderField(field)}
-          {permissionFields.map(permission => renderField(permission, inheritsPermissions))}
-          {inheritsPermissions && permissionFields.length > 0 &&
-            <Text style={ui.muted}>Vai trò Quản trị tự động có các quyền này.</Text>}
-          {(['collaborators', 'fileEditors'] as ProjectAccessKind[]).map(kind => <ProjectAccessSettings key={kind} kind={kind}
-            accountEmail={row.id || String(draft.email).trim().toLowerCase()}
-            inheritsPermissions={inheritsPermissions} disabled={busy} changes={projectAccess}
-            onChange={(projects, checked) => setProjectAccess(current => {
-              const next = new Map(current);
-              for (const { id, persisted } of projects) {
-                const key = projectAccessKey(id, kind);
-                if (checked === persisted) next.delete(key);
-                else next.set(key, checked);
-              }
-              return next;
-            })} />)}
-        </View>;
+      {fields.map(field => {
         if (field === shiftFields[0]) return <View key={field.key} style={ui.stack}>
           <Text accessibilityRole="header" style={ui.label}>Giờ vào/ra ca</Text>
           {renderTimePair(shiftFields, ['Vào', 'Ra'])}
@@ -380,8 +342,8 @@ export function AdminSettings({ tab, email, renderPage, onScrollTop }: {
       field.key === 'projectId' ? { ...field, choices: projects } : field);
     editor = <SettingsForm key={edit.id} tab={tab} fields={fields} row={edit} email={email}
       popupTitle={edit.id ? (tab === 'members' ? 'Chỉnh sửa tài khoản' : 'Chỉnh sửa khoản chi cố định') : addTitle}
-      onSave={async (values, _, projectAccess) => {
-        if (tab === 'members') await saveMember(values, email, projectAccess, edit.id || undefined);
+      onSave={async values => {
+        if (tab === 'members') await saveMember(values, email, edit.id || undefined);
         else await saveRecurring(values, edit.id || undefined);
         saved();
       }} onCancel={() => setEdit(undefined)} />;
@@ -452,9 +414,7 @@ export function AdminSettings({ tab, email, renderPage, onScrollTop }: {
 const fieldStyles = StyleSheet.create({
   plain: { gap: 5 },
   clockRow: { flexDirection: 'row', gap: 8 },
-  clockPart: { flex: 1, minWidth: 0 },
   compactTimeField: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' },
-  compactClock: { flex: 1, minWidth: 0, gap: 4 },
   toggleGroup: { gap: 4 },
   inlineFieldRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   inlineNumberInput: { width: 104, maxWidth: '40%' },
@@ -464,7 +424,6 @@ const fieldStyles = StyleSheet.create({
   coordinateColumn: { flex: 1, minWidth: 0 },
   coordinateInput: { paddingRight: 28 },
   coordinateSuffix: { position: 'absolute', top: 0, bottom: 0, right: 12, justifyContent: 'center' },
-  permissions: { gap: 8 },
   memberRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   memberDetails: { flex: 1, minWidth: 0, gap: 5 },
   metadata: { gap: 5 },

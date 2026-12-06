@@ -1,6 +1,6 @@
 # MarHub · Không gian làm việc của Marchix trên mobile
 
-**MarHub** là ứng dụng mobile của Quản lý Marchix, viết bằng Expo + React Native + TypeScript và dùng chung dữ liệu Firebase với bản web. Phiên bản Pilot hiện tại là **0.7.0**; xem cách cài và build ở [Dùng APK với điện thoại Android](#dùng-apk-với-điện-thoại-android).
+**MarHub** là ứng dụng mobile của Quản lý Marchix, viết bằng Expo + React Native + TypeScript và dùng chung dữ liệu Firebase với bản web. Phiên bản Pilot hiện tại là **0.7.1**; xem cách cài và build ở [Dùng APK với điện thoại Android](#dùng-apk-với-điện-thoại-android).
 
 App gồm Tổng quan, Công việc, Kế hoạch tuần, Phê duyệt, KPI, Chấm công, Thu chi, Đơn từ, Phiếu lương, Dự án, Văn thư, Thông báo và Cài đặt (có **Hướng dẫn sử dụng** ngay trong app). Nhân viên cập nhật tiến độ, đánh dấu checklist, trao đổi, đính kèm tệp và báo hoàn thành. Người giao duyệt kết quả hoặc yêu cầu làm lại kèm nhận xét. Bản đầu tiên dùng các collection `members` và `tasks` theo gói bàn giao ngày 09/11/2026.
 
@@ -53,7 +53,7 @@ Firebase Auth Emulator cấp phiên từ ID token Google mô phỏng. Functions 
 
 ## Dùng APK với điện thoại Android
 
-Bản **MarHub Pilot 0.7.0** (`vn.marchix.quanly.pilot`, versionCode 21) dùng Firebase Quản lý Marchix qua Internet. Cài APK `MarHub-Pilot-0.7.0.apk` trong `artifacts/`, rồi đăng nhập bằng tài khoản Google đã được cấp quyền trên bản web. Hướng dẫn dùng từng chức năng nằm trong **Cài đặt → Hướng dẫn sử dụng**.
+Bản **MarHub Pilot 0.7.1** (`vn.marchix.quanly.pilot`, versionCode 22) dùng Firebase Quản lý Marchix qua Internet. Cài APK `MarHub-Pilot-0.7.1.apk` trong `artifacts/`, rồi đăng nhập bằng tài khoản Google đã được cấp quyền trên bản web. Hướng dẫn dùng từng chức năng nằm trong **Cài đặt → Hướng dẫn sử dụng**.
 
 Từ bản 0.6.9, Pilot được ký bằng khóa riêng của MarHub. Máy đang cài Pilot 0.6.8 trở về trước cần gỡ app một lần rồi cài bản mới, vì Android không cho cài đè khi khác khóa ký. Dữ liệu nằm trên Firebase nên không mất, chỉ cần đăng nhập lại. Các bản sau ký cùng khóa sẽ cài đè bình thường.
 

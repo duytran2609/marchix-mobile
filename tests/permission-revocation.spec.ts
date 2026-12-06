@@ -28,13 +28,13 @@ async function openSection(page: Page, name: string) {
 }
 
 async function setGrant(admin: Page, grant: string, enabled: boolean) {
-  await admin.getByText(reviewerName, { exact: true }).click();
-  const form = admin.getByRole('dialog', { name: 'Chỉnh sửa tài khoản' });
+  await admin.getByRole('button', { name: `Phân quyền ${reviewerName}`, exact: true }).click();
+  const form = admin.getByRole('dialog', { name: `Phân quyền ${reviewerName}`, exact: true });
   const toggle = form.getByRole('switch', { name: grant, exact: true });
   await expect(toggle).toBeVisible();
   if (await toggle.getAttribute('aria-checked') !== String(enabled)) await toggle.click();
   await expect(toggle).toHaveAttribute('aria-checked', String(enabled));
-  await form.getByRole('button', { name: 'Lưu cài đặt' }).click();
+  await form.getByRole('button', { name: 'Lưu phân quyền' }).click();
   await expect(form).toBeHidden();
 }
 
@@ -57,7 +57,8 @@ test('Người giao việc có thể nhận việc để duyệt sau khi đượ
     expect((await request.patch(taskUrl, { headers, data: { fields: taskFields } })).ok()).toBe(true);
     await login(admin, 'Đăng nhập quản trị (mô phỏng)');
     await openSection(admin, 'Cài đặt');
-    await admin.getByRole('tab', { name: 'Tài khoản', exact: true }).click();
+    await admin.getByRole('tab', { name: 'Phân quyền', exact: true }).click();
+    await admin.getByRole('button', { name: 'Theo tài khoản', exact: true }).click();
     const needsReviewer = page.getByRole('button', { name: `Xem công việc: ${title}`, exact: true });
     const ready = page.getByRole('button', { name: `Duyệt công việc: ${title}`, exact: true });
     await setGrant(admin, 'Duyệt công việc', true);
@@ -114,7 +115,8 @@ test('Thu hồi quyền duyệt đơn từ cập nhật danh sách người duy�
   try {
     await login(admin, 'Đăng nhập quản trị (mô phỏng)');
     await openSection(admin, 'Cài đặt');
-    await admin.getByRole('tab', { name: 'Tài khoản', exact: true }).click();
+    await admin.getByRole('tab', { name: 'Phân quyền', exact: true }).click();
+    await admin.getByRole('button', { name: 'Theo tài khoản', exact: true }).click();
     await setGrant(admin, 'Duyệt đơn từ', true);
     await login(page, 'Đăng nhập bằng Google');
     await openSection(page, 'Đơn từ');

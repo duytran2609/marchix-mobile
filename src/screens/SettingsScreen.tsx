@@ -1,17 +1,22 @@
 import Constants from 'expo-constants';
 import { useRef, useState } from 'react';
-import type { ComponentRef } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import type { ComponentRef, ReactNode } from 'react';
+import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button } from '../components/Button';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { useRememberAccounts } from '../features/settings/rememberAccountsSetting';
 import { PageHeader } from '../components/PageHeader';
 import { TextInput } from '../components/TextInput';
 import { useToast } from '../components/Toast';
 import { AdminSettings } from '../features/settings/AdminSettings';
+import { PermissionSettings } from '../features/settings/PermissionSettings';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { SettingsSwitch } from '../features/settings/SettingsSwitch';
 import { UserGuidePopup } from '../features/settings/UserGuide';
 import { maxReminderDays, parseReminderDays, reminderOptions } from '../features/settings/reminderSettings';
 import type { useReminderSettings } from '../features/settings/reminderSettings';
+import { streakOptions } from '../features/settings/attendanceStreakSettings';
+import type { useAttendanceStreakSettings } from '../features/settings/attendanceStreakSettings';
 import type { usePinningEnabled } from '../navigation/usePinnedTabs';
 import { useInformationStyles, useScreenStyles } from '../theme/screenStyles';
 import { lightColors, useTheme } from '../theme/theme';
@@ -26,6 +31,7 @@ const appearanceOptions = [
 const generalTab = { id: 'general', tabLabel: 'Chung' } as const;
 const adminTabs = [
   { id: 'members', tabLabel: 'Tài khoản', label: 'Tài khoản đăng nhập', description: 'Quản lý tài khoản, vai trò và quyền truy cập.' },
+  { id: 'permissions', tabLabel: 'Phân quyền', label: 'Phân quyền', description: 'Cấp quyền mặc định theo vai trò hoặc thiết lập riêng cho từng tài khoản.' },
   { id: 'recurring', tabLabel: 'Chi cố định', label: 'Chi phí cố định hằng tháng', description: 'Thiết lập các khoản chi định kỳ và tạo khoản chi cho tháng hiện tại.' },
   { id: 'work', tabLabel: 'Công & việc', label: 'Chấm công & công việc', description: 'Thiết lập lịch làm việc, quy tắc chấm công, nhắc qua email và duyệt công việc.' },
   { id: 'budget', tabLabel: 'Ngân sách', label: 'Ngân sách chi hằng tháng theo nhóm', description: 'Đặt hạn mức chi theo nhóm để nhận cảnh báo ngân sách.' },
@@ -151,8 +157,10 @@ function ReminderTimingOptions({ reminders }: { reminders: ReturnType<typeof use
   );
 }
 
-export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
+export function SettingsScreen({ reminders, attendanceStreak, pinning, isAdmin, email, onLogoutAll }: {
+  onLogoutAll: () => Promise<void>;
   reminders: ReturnType<typeof useReminderSettings>;
+  attendanceStreak: ReturnType<typeof useAttendanceStreakSettings>;
   pinning: ReturnType<typeof usePinningEnabled>;
   isAdmin: boolean;
   email: string;
@@ -164,6 +172,9 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [selectedTab, setSelectedTab] = useState<typeof allTabs[number]['id']>(generalTab.id);
   const [showGuide, setShowGuide] = useState(false);
+  const rememberAccounts = useRememberAccounts();
+  const [logoutAllState, setLogoutAllState] = useState<'closed' | 'confirm' | 'pending'>('closed');
+  const [logoutAllError, setLogoutAllError] = useState('');
   const { width } = useWindowDimensions();
   // Phones show the admin tabs as an even 3-column grid instead of a ragged wrap.
   const gridTabs = isAdmin && width < 600;
@@ -206,12 +217,14 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
       <Text accessibilityRole="header" style={styles.cardTitle}>{adminTab.label}</Text>
       <Text style={styles.muted}>{adminTab.description}</Text>
     </>;
-    return <AdminSettings key={adminTab.id} tab={adminTab.id} email={email} onScrollTop={scrollTop}
-      renderPage={(content, saveButton) => (
-        <SettingsPage scroll={scroll} header={header} panelHeader={panelHeader} saveButton={saveButton}>
-          {content}
-        </SettingsPage>
-      )} />;
+    const renderPage = (content: ReactNode, saveButton?: ReactNode) => (
+      <SettingsPage scroll={scroll} header={header} panelHeader={panelHeader} saveButton={saveButton}>
+        {content}
+      </SettingsPage>
+    );
+    return adminTab.id === 'permissions'
+      ? <PermissionSettings key={adminTab.id} email={email} renderPage={renderPage} />
+      : <AdminSettings key={adminTab.id} tab={adminTab.id} email={email} onScrollTop={scrollTop} renderPage={renderPage} />;
   }
 
   const environment = firebaseModeLabels[process.env.EXPO_PUBLIC_FIREBASE_MODE ?? ''];
@@ -238,19 +251,80 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
           onChange={value => void pinning.save(value).catch(() =>
             showToast('Chưa lưu được cài đặt. Vui lòng thử lại.', 'error'))} />
       </View>
-      <View style={styles.panel}>
-        <View style={optionStyles.switchRow}>
-          <View style={optionStyles.switchText}>
-            <Text accessibilityRole="header" style={styles.cardTitle}>Nhắc hạn công việc</Text>
-            <Text style={styles.muted}>Nhắc việc được giao sắp đến hạn và quá hạn trên chuông theo giờ Việt Nam. Việc sắp đến hạn cũng hiển thị trong tab Công việc.</Text>
+      <View style={optionStyles.section}>
+        <Text accessibilityRole="header" style={[styles.label, optionStyles.sectionTitle]}>Nhắc nhở</Text>
+        <View style={[styles.panel, optionStyles.group]}>
+          <View style={optionStyles.groupRow}>
+            <View style={optionStyles.switchRow}>
+              <View style={optionStyles.switchText}>
+                <Text accessibilityRole="header" style={[styles.body, optionStyles.rowTitle]}>Nhắc hạn công việc</Text>
+                <Text style={styles.muted}>Nhắc việc được giao sắp đến hạn và quá hạn trên chuông theo giờ Việt Nam. Việc sắp đến hạn cũng hiển thị trong tab Công việc.</Text>
+              </View>
+              <SettingsSwitch label="Nhắc hạn công việc" disabled={!reminders.ready} checked={reminders.enabled}
+                onChange={enabled => void reminders.setEnabled(enabled).then(() =>
+                  showToast(enabled ? 'Đã bật nhắc hạn công việc trên chuông.' : 'Đã tắt nhắc hạn công việc trên chuông.'),
+                () => showToast('Chưa lưu được cài đặt nhắc hạn. Vui lòng thử lại.', 'error'))} />
+            </View>
+            {reminders.enabled && <ReminderTimingOptions reminders={reminders} />}
           </View>
-          <SettingsSwitch label="Nhắc hạn công việc" disabled={!reminders.ready} checked={reminders.enabled}
-            onChange={enabled => void reminders.setEnabled(enabled).then(() =>
-              showToast(enabled ? 'Đã bật nhắc hạn công việc trên chuông.' : 'Đã tắt nhắc hạn công việc trên chuông.'),
-            () => showToast('Chưa lưu được cài đặt nhắc hạn. Vui lòng thử lại.', 'error'))} />
+          <View style={[optionStyles.groupRow, optionStyles.groupDivider, { borderTopColor: theme.colors.line }]}>
+            <View style={optionStyles.switchRow}>
+              <View style={optionStyles.switchText}>
+                <Text accessibilityRole="header" style={[styles.body, optionStyles.rowTitle]}>Nhắc chuyên cần</Text>
+                <Text style={styles.muted}>Nhắc khi bạn quên chấm công nhiều ngày làm việc liên tiếp. Nhắc hiển thị khi đăng nhập.</Text>
+              </View>
+              <SettingsSwitch label="Nhắc chuyên cần" disabled={!attendanceStreak.ready} checked={attendanceStreak.enabled}
+                onChange={enabled => void attendanceStreak.setEnabled(enabled).then(() =>
+                  showToast(enabled ? 'Đã bật nhắc chuyên cần.' : 'Đã tắt nhắc chuyên cần.'),
+                () => showToast('Chưa lưu được cài đặt. Vui lòng thử lại.', 'error'))} />
+            </View>
+            {attendanceStreak.enabled && <>
+              <Text style={styles.label}>Nhắc khi quên chấm công liên tiếp</Text>
+              <Options label="Số ngày quên chấm công liên tiếp" options={streakOptions}
+                value={String(attendanceStreak.days) as typeof streakOptions[number]['value']}
+                disabled={!attendanceStreak.ready} onSelect={days => attendanceStreak.setDays(Number(days))} />
+            </>}
+          </View>
         </View>
-        {reminders.enabled && <ReminderTimingOptions reminders={reminders} />}
       </View>
+      <View style={optionStyles.section}>
+        <Text accessibilityRole="header" style={[styles.label, optionStyles.sectionTitle]}>Bảo mật</Text>
+        <View style={[styles.panel, optionStyles.group]}>
+          <View style={optionStyles.groupRow}>
+            <View style={optionStyles.switchRow}>
+              <View style={optionStyles.switchText}>
+                <Text accessibilityRole="header" style={[styles.body, optionStyles.rowTitle]}>Lưu thông tin đăng nhập</Text>
+                <Text style={styles.muted}>Cho phép thiết bị này nhớ các tài khoản đã đăng nhập gần đây để đăng nhập nhanh lần sau.</Text>
+              </View>
+              <SettingsSwitch label="Lưu thông tin đăng nhập" disabled={!rememberAccounts.ready} checked={rememberAccounts.enabled}
+                onChange={enabled => void rememberAccounts.setEnabled(enabled).then(() =>
+                  showToast(enabled ? 'Đã bật lưu thông tin đăng nhập.' : 'Đã tắt và xóa thông tin đăng nhập đã lưu trên thiết bị.'),
+                () => showToast('Chưa lưu được cài đặt. Vui lòng thử lại.', 'error'))} />
+            </View>
+          </View>
+          <View style={[optionStyles.groupRow, optionStyles.groupDivider, { borderTopColor: theme.colors.line }]}>
+            <View style={optionStyles.switchText}>
+              <Text accessibilityRole="header" style={[styles.body, optionStyles.rowTitle]}>Đăng xuất tất cả tài khoản</Text>
+              <Text style={styles.muted}>Đăng xuất tài khoản hiện tại và xóa mọi tài khoản đã lưu trên thiết bị này.</Text>
+            </View>
+            <Button label="Đăng xuất tất cả" secondary danger onPress={() => { setLogoutAllError(''); setLogoutAllState('confirm'); }} />
+          </View>
+        </View>
+      </View>
+      {logoutAllState !== 'closed' && <Modal visible transparent animationType="fade"
+        onRequestClose={() => { if (logoutAllState !== 'pending') setLogoutAllState('closed'); }}>
+        <ConfirmDialog label="Xác nhận đăng xuất tất cả tài khoản" title="Đăng xuất tất cả tài khoản?"
+          message="Bạn sẽ được đăng xuất và các tài khoản đã lưu trên thiết bị này sẽ bị xóa. Lần sau bạn cần đăng nhập lại."
+          action="Đăng xuất tất cả" pendingAction="Đang đăng xuất…" pending={logoutAllState === 'pending'} error={logoutAllError}
+          onCancel={() => { if (logoutAllState !== 'pending') setLogoutAllState('closed'); }}
+          onConfirm={() => {
+            setLogoutAllState('pending');
+            onLogoutAll().catch(() => {
+              setLogoutAllError('Chưa đăng xuất được. Vui lòng thử lại.');
+              setLogoutAllState('confirm');
+            });
+          }} />
+      </Modal>}
       <View style={styles.panel}>
         <View style={optionStyles.switchText}>
           <Text accessibilityRole="header" style={styles.cardTitle}>Hướng dẫn sử dụng</Text>
@@ -260,12 +334,12 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
           onPress={() => setShowGuide(true)} />
       </View>
       {showGuide && <UserGuidePopup onClose={() => setShowGuide(false)} />}
-      <View style={styles.panel}>
-        <Text accessibilityRole="header" style={styles.cardTitle}>Thông tin ứng dụng</Text>
-        <View>
+      <View style={optionStyles.section}>
+        <Text accessibilityRole="header" style={[styles.label, optionStyles.sectionTitle]}>Thông tin ứng dụng</Text>
+        <View style={[styles.panel, optionStyles.group]}>
           {appInformation.map(([label, value], index) => (
-            <View key={label} style={[information.row, index > 0 && information.divider]}>
-              <Text style={information.label}>{label}</Text>
+            <View key={label} style={[information.row, optionStyles.infoRow, index > 0 && information.divider]}>
+              <Text style={[information.label, optionStyles.infoLabel]}>{label}</Text>
               <Text style={information.value}>{value}</Text>
             </View>
           ))}
@@ -282,6 +356,14 @@ export function SettingsScreen({ reminders, pinning, isAdmin, email }: {
 const optionStyles = StyleSheet.create({
   solidButton: { backgroundColor: lightColors.accent },
   solidLabel: { color: lightColors.onAccent },
+  section: { gap: 8 },
+  sectionTitle: { paddingHorizontal: 6, fontSize: 14 },
+  group: { gap: 0, paddingVertical: 0, paddingHorizontal: 0, overflow: 'hidden' },
+  groupRow: { gap: 12, paddingHorizontal: 20, paddingVertical: 16 },
+  groupDivider: { borderTopWidth: 1 },
+  infoRow: { paddingHorizontal: 20, paddingVertical: 16 },
+  infoLabel: { width: undefined, flexShrink: 0, fontWeight: '700' },
+  rowTitle: { fontSize: 16, fontWeight: '700' },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   switchText: { flex: 1, gap: 4 },
   customTimingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

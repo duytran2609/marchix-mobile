@@ -17,7 +17,7 @@ import type { TaskBoardOptions } from './taskBoardOptions';
 import { TaskKanban } from './TaskKanban';
 import { TaskPriority } from './TaskPriority';
 import { statusTone, taskStatus, TaskProgress } from './TaskProgress';
-import { overdueTaskBucket, taskStatusSummary } from './taskStatusSummary';
+import { taskStatusSummary } from './taskStatusSummary';
 import { useVietnamToday } from './useVietnamToday';
 import { searchByName } from '../../utils/search';
 import { listTaskAssignees, taskStatuses } from './tasks';
@@ -105,11 +105,10 @@ const TaskCard = memo(function TaskCard({
 });
 
 export function TaskBoard({
-  tasks, member, showTeamTasks = false, showOverdueStat = false, projects, options, onOptionsChange, onOpen, onDelete, onDragChange,
+  tasks, member, showTeamTasks = false, projects, options, onOptionsChange, onOpen, onDelete, onDragChange,
 }: {
   tasks: Task[]; member: { email: string; name: string };
   showTeamTasks?: boolean;
-  showOverdueStat?: boolean;
   projects?: AssignmentProject[];
   options: TaskBoardOptions; onOptionsChange: (options: TaskBoardOptions) => void;
   onOpen: (task: Task) => void;
@@ -156,10 +155,7 @@ export function TaskBoard({
     (project === null || (task.projectId || '') === project));
   const today = useVietnamToday(true);
   const summary = taskStatusSummary(scopedTasks);
-  const stats = showOverdueStat
-    ? [...summary.filter(bucket => bucket.status !== 'Khác'), overdueTaskBucket(summary, today)]
-    : summary;
-  const statRows = showOverdueStat ? [stats.slice(0, 3), stats.slice(3)] : [stats];
+  const statRows = [summary];
   const filteredTasks = scopedTasks.filter(task => {
     const status = taskStatus(task);
     if (filter === overdueTaskLabel) return daysOverdue(task, today) > 0;
@@ -198,18 +194,24 @@ export function TaskBoard({
 
   return (
     <View style={styles.board}>
-      <View style={styles.stats}>
-        {statRows.map(row => <View key={row[0].status} style={[styles.statRow, !showOverdueStat && styles.wrappedStats]}>
+      <View accessible accessibilityLabel={`Tổng số công việc: ${scopedTasks.length}`} style={styles.total}>
+        <View style={styles.totalHeader}>
+          <Text style={styles.totalLabel}>Tổng số công việc</Text>
+          <Text style={styles.totalValue}>{scopedTasks.length}</Text>
+        </View>
+        <View style={styles.stats}>
+        {statRows.map(row => <View key={row[0].status} style={[styles.statRow, styles.wrappedStats]}>
           {row.map(({ status, tasks: statusTasks }) => {
             const tone = statusTone(status, colors);
             const count = statusTasks.length;
             return <View key={status} accessible accessibilityLabel={`${status}: ${count} công việc`}
-              style={[styles.stat, !showOverdueStat && width < 600 && styles.compactStat, { backgroundColor: tone.background }]}>
+              style={[styles.stat, width < 600 && styles.compactStat, { backgroundColor: tone.background }]}>
               <Text style={[styles.statLabel, { color: tone.text }]}>{status}</Text>
               <Text style={[styles.statValue, { color: tone.text }]}>{count}</Text>
             </View>;
           })}
         </View>)}
+        </View>
       </View>
       <View style={styles.controls}>
         <View style={styles.filterRow}>
@@ -231,8 +233,7 @@ export function TaskBoard({
             { value: 'gantt', label: 'Biểu đồ Gantt' }]}
           onChange={view => onOptionsChange({ ...options, view })} />
       </View>
-      <View style={styles.results}>
-        <Text accessibilityRole="header" style={styles.resultTitle}>{visibleTasks.length} công việc</Text>
+      {(search || filter !== 'Tất cả' || assignee || priority || project !== null || view === 'gantt') && <View style={styles.results}>
         {search || filter !== 'Tất cả' || assignee || priority || project !== null ? (
           <Pressable accessibilityRole="button" onPress={() => onOptionsChange({ ...initialTaskBoardOptions, view, ganttRange })}
             style={styles.clearButton}><Text style={styles.activeLabel}>Xóa bộ lọc</Text></Pressable>
@@ -240,7 +241,7 @@ export function TaskBoard({
         {view === 'gantt' && <Dropdown label="Khung thời gian" hideLabel highlightSelection={false} style={styles.ganttRange}
           value={ganttRange} choices={ganttRangeChoices}
           onChange={ganttRange => onOptionsChange({ ...options, ganttRange })} />}
-      </View>
+      </View>}
       {visibleTasks.length === 0 ? <View style={styles.card}>
         <EmptyState icon={showNoMatch ? 'search' : 'tasks'} message={showNoMatch ? 'Không có việc phù hợp'
           : showTeamTasks ? 'Chưa có công việc' : 'Chưa có công việc được giao'}
@@ -261,6 +262,10 @@ export function TaskBoard({
 
 const useStyles = createThemedStyles(colors => StyleSheet.create({
   board: { gap: 12 },
+  total: { gap: 10, padding: 10, borderWidth: 1, borderColor: colors.line, borderRadius: 16, backgroundColor: colors.paper },
+  totalHeader: { alignItems: 'center', gap: 2 },
+  totalLabel: { fontSize: 14, fontWeight: '800', color: colors.ink, textAlign: 'center' },
+  totalValue: { fontSize: 28, fontWeight: '600', color: colors.accent, textAlign: 'center' },
   stats: { gap: 8 },
   statRow: { flexDirection: 'row', gap: 8 },
   wrappedStats: { flexWrap: 'wrap' },
@@ -275,7 +280,6 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   filterField: { flexBasis: 0, flexGrow: 1, minWidth: 0 },
   halfFilterField: { flexBasis: '45%' },
   results: { minHeight: 34, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
-  resultTitle: { flexShrink: 1, fontSize: 15, fontWeight: '800', color: colors.ink },
   ganttRange: { width: 116, maxWidth: '54%', marginLeft: 'auto' },
   clearButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   card: { gap: 9, padding: 13, borderWidth: 1, borderColor: colors.line, borderRadius: 13, backgroundColor: colors.paper },

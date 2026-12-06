@@ -75,16 +75,19 @@ service cloud.firestore {
 
     match /members/{id} {
       function memberFields() {
-        return ['name', 'email', 'role', 'enabled', 'grants'];
+        return ['name', 'email', 'role', 'enabled', 'grants', 'ownGrants'];
       }
       function validDisplayName(name) {
         return name is string && name.size() <= 250 && name.matches('(?s).*[^\\s].*');
       }
+      function validGrantList(items) {
+        return items is list && items.size() <= 8
+          && items.hasOnly(['taskReview', 'requestReview', 'cashReview', 'cashRecord',
+            'projectManage', 'weekPlanRead', 'kpiRead', 'recordManage']);
+      }
       function validMemberAccess(data) {
         return data.role in ['admin', 'staff'] && data.enabled is bool
-          && data.grants is list && data.grants.size() <= 8
-          && data.grants.hasOnly(['taskReview', 'requestReview', 'cashReview', 'cashRecord',
-            'projectManage', 'weekPlanRead', 'kpiRead', 'recordManage'])
+          && validGrantList(data.grants) && validGrantList(data.get('ownGrants', []))
           && (!(id in [email(), 'dungnlt.ops@gmail.com']) || (data.enabled && data.role == 'admin'));
       }
       allow get: if verified() && email() == id;
@@ -93,7 +96,7 @@ service cloud.firestore {
         && request.resource.data.email == id && id.size() <= 250 && id.matches('^[^ @/]+@[^ @/]+[.][^ @/]+$')
         && validDisplayName(request.resource.data.name) && validMemberAccess(request.resource.data);
       allow update: if attendanceAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'enabled', 'grants'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'enabled', 'grants', 'ownGrants'])
         && validMemberAccess(request.resource.data);
       allow update: if activeMember() && email() == id
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
@@ -158,6 +161,21 @@ service cloud.firestore {
         && validWorkSettings(request.resource.data);
       allow update: if attendanceAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields())
         && validWorkSettings(request.resource.data);
+    }
+
+    // Default permissions for every account in a role. The effective list is copied to members/{email}.grants.
+    match /settings/permissions {
+      function validRoles(data) {
+        let roles = data.get('roles', {});
+        return roles is map && roles.keys().hasOnly(['staff']) && roles.get('staff', []) is list
+          && roles.get('staff', []).size() <= 8
+          && roles.get('staff', []).hasOnly(['taskReview', 'requestReview', 'cashReview', 'cashRecord',
+            'projectManage', 'weekPlanRead', 'kpiRead', 'recordManage'])
+          && data.updatedBy == email() && isoDate(data.updatedAt);
+      }
+      allow get: if activeMember();
+      allow create, update: if attendanceAdmin() && request.resource.data.keys().hasOnly(['roles', 'updatedBy', 'updatedAt'])
+        && validRoles(request.resource.data);
     }
 
     match /settings/budget {

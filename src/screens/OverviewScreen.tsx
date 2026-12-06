@@ -15,9 +15,8 @@ import type { Project } from '../features/projects/projects';
 import { pendingRequest, watchRequests } from '../features/requests/requests';
 import type { StaffRequest } from '../features/requests/requests';
 import { formatDue, formatTaskDate, shiftDay } from '../features/tasks/taskDates';
-import { overdueTaskLabel } from '../features/tasks/taskLabels';
 import type { Task } from '../features/tasks/tasks';
-import { overdueTaskBucket, taskStatusSummary } from '../features/tasks/taskStatusSummary';
+import { taskStatusSummary } from '../features/tasks/taskStatusSummary';
 import { statusTone } from '../features/tasks/TaskProgress';
 import { useVietnamToday } from '../features/tasks/useVietnamToday';
 import { mondayOf, suggestWeekTasks } from '../features/weekly-plan/weeklyPlan';
@@ -161,15 +160,12 @@ export function OverviewScreen({
     weekDays.find(day => day.tasks.length > 0) ?? weekDays[0];
   const maxWeekTasks = Math.max(1, ...weekDays.map(day => day.tasks.length));
   const summary = taskStatusSummary(Array.isArray(tasks) ? tasks : []);
-  const overdue = overdueTaskBucket(summary, today);
-  const selectedGroup = [...summary, overdue].find(bucket => bucket.status === group && bucket.tasks.length > 0);
+  const selectedGroup = summary.find(bucket => bucket.status === group && bucket.tasks.length > 0);
   const selectedStatus = selectedGroup?.status;
   const taskSegments = summary.map(({ status, tasks }) => ({
     status, count: tasks.length, color: ringStatusColor(status),
   }));
-  const taskLegend = [...taskSegments, {
-    status: overdue.status, count: overdue.tasks.length, color: statusTone(overdue.status, colors).text,
-  }];
+  const taskLegend = taskSegments;
   function ringStatusColor(status: string) {
     if (status === 'Khác') return colors.accent;
     if (status === 'Chờ duyệt') return colors.warning;
@@ -370,7 +366,7 @@ export function OverviewScreen({
       {card('Tình trạng công việc', state(tasks, <>
         <Text style={screen.muted}>Công việc tôi nhận hoặc giao, gồm cả việc đã xong.</Text>
         <View style={styles.taskSummary}>
-          <TaskRing segments={taskSegments} selected={selectedStatus === overdueTaskLabel ? undefined : selectedStatus}
+          <TaskRing segments={taskSegments} selected={selectedStatus}
             onSelect={toggleStatus} />
           <View style={styles.taskLegend}>
             {taskLegend.map(({ status, count, color }) => <Pressable key={status} accessibilityRole="button"

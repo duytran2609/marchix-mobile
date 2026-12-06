@@ -11,7 +11,9 @@ import { notificationTaskTarget } from '../features/notifications/notifications'
 import type { WorkspaceNotification } from '../features/notifications/notifications';
 import { StartupReminder } from '../features/notifications/StartupReminder';
 import { useWorkspacePush } from '../features/notifications/workspacePush';
+import { clearRecentAccounts } from '../features/auth/recentAccounts';
 import { useReminderSettings } from '../features/settings/reminderSettings';
+import { useAttendanceStreakSettings } from '../features/settings/attendanceStreakSettings';
 import { useWorkspaceTasks } from '../features/tasks/useWorkspaceTasks';
 import { WorkspaceDrawer } from '../navigation/WorkspaceDrawer';
 import { WorkspaceBottomNav } from '../navigation/WorkspaceBottomNav';
@@ -37,6 +39,7 @@ export function MemberWorkspace({ email, name, photoURL, isAdmin, hasReviewGrant
   const screenStyles = useScreenStyles();
   const showToast = useToast();
   const reminders = useReminderSettings(email);
+  const attendanceStreak = useAttendanceStreakSettings(email);
   const taskFeed = useWorkspaceTasks(email);
   const pinnedTabs = usePinnedTabs(email);
   const pinning = usePinningEnabled(email);
@@ -123,6 +126,11 @@ export function MemberWorkspace({ email, name, photoURL, isAdmin, hasReviewGrant
     await signOut(auth);
   }
 
+  async function logoutAll() {
+    await clearRecentAccounts();
+    await logout();
+  }
+
   return (
     <>
       <View style={styles.workspaceHeader}>
@@ -144,7 +152,7 @@ export function MemberWorkspace({ email, name, photoURL, isAdmin, hasReviewGrant
             onScrollTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} /></DeferredContent>
         </View>
       </KeyboardScrollView>
-      {route.screen === 'cai-dat' && <DeferredContent><SettingsScreen key={String(isAdmin)} reminders={reminders}
+      {route.screen === 'cai-dat' && <DeferredContent><SettingsScreen key={String(isAdmin)} onLogoutAll={logoutAll} reminders={reminders} attendanceStreak={attendanceStreak}
         pinning={pinning} isAdmin={isAdmin} email={email} /></DeferredContent>}
       {pinningEnabled && (
         <WorkspaceBottomNav pins={pinnedTabs.value} activeTab={activeTab} isAdmin={isAdmin} onSelect={selectTab} />
@@ -153,9 +161,10 @@ export function MemberWorkspace({ email, name, photoURL, isAdmin, hasReviewGrant
         isAdmin={isAdmin} name={name} photoURL={avatar}
         pins={pinnedTabs.value} onTogglePin={pinningEnabled && pinnedTabs.ready ? togglePin : undefined}
         onClose={() => setMenuOpen(false)} onSelect={selectTab} onLogout={logout} />
-      {showLoginReminder && <StartupReminder key={JSON.stringify([isAdmin, canReadCash, canReviewCash, canReviewRequests])}
+      {showLoginReminder && attendanceStreak.ready && <StartupReminder key={JSON.stringify([isAdmin, canReadCash, canReviewCash, canReviewRequests])}
         email={email} name={name} isAdmin={isAdmin} canReadCash={canReadCash} canReviewCash={canReviewCash}
-        canReviewRequests={canReviewRequests} onClose={onDismissLoginReminder} onCheckIn={checkInFromReminder} />}
+        canReviewRequests={canReviewRequests} missedStreak={attendanceStreak.threshold}
+        onClose={onDismissLoginReminder} onCheckIn={checkInFromReminder} />}
     </>
   );
 }

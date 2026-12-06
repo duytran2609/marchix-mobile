@@ -114,7 +114,7 @@ export function ProfileScreen({ name, email, photoURL, isAdmin, accountCreatedAt
             setLoadFailed(false);
             setLoadAttempt(attempt => attempt + 1);
           }} />
-        </> : <Button label="Chỉnh sửa thông tin cá nhân" secondary disabled={contactEmail === undefined}
+        </> : <Button label="Chỉnh sửa thông tin cá nhân" disabled={contactEmail === undefined}
           onPress={() => {
             setProfileError('');
             const original = { name, contactEmail: address };

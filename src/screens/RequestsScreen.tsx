@@ -432,7 +432,7 @@ function RequestDialog({ row, access, members, memberName, directoryState, retry
                     }} />}
                 </> : <>
                   {dateField('to', 'Đến ngày', to)}
-                  {!trip && input('Số ngày', days, changeDays, { inputMode: 'decimal', required: type !== 'Đề xuất khác',
+                  {!trip && !leave && input('Số ngày', days, changeDays, { inputMode: 'decimal', required: type !== 'Đề xuất khác',
                     stepBounds: { min: type === 'Đề xuất khác' ? 0 : 0.5, max: 366 } })}
                 </>}
                 {trip && <>

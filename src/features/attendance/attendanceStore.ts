@@ -1,8 +1,9 @@
 import * as Location from 'expo-location';
 import { Platform } from 'react-native';
-import { addDoc, collection, deleteDoc, deleteField, doc, getDocsFromServer, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, deleteField, doc, getDocFromServer, getDocsFromServer, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db } from '../../services/firebase/firebase';
-import { attendanceId, dateKey, defaultSchedule } from './attendance';
+import { attendanceId, dateKey, dayWeight, defaultSchedule } from './attendance';
+import { shiftDay } from '../tasks/taskDates';
 import type { Attendance, AttendanceRequest, Schedule } from './attendance';
 
 export type AttendanceMember = { email: string; name: string };
@@ -30,6 +31,30 @@ export async function hasAttendanceRecord(email: string, date: string) {
   const records = query(collection(db, 'attendance'),
     where('email', '==', email), where('date', '==', date));
   return !(await getDocsFromServer(records)).empty;
+}
+
+// Consecutive working days before today with no attendance record, counted back from yesterday.
+// Days covered by an approved leave or business-trip request are skipped, as in the attendance table.
+// Returns 0 when the employee has no record in the lookback window (e.g. a new account) to avoid false alarms.
+export async function missedAttendanceStreak(email: string, today: string, lookback = 30) {
+  const [records, settings, requests] = await Promise.all([
+    getDocsFromServer(query(collection(db, 'attendance'), where('email', '==', email))),
+    getDocFromServer(doc(db, 'settings', 'work')),
+    getDocsFromServer(query(collection(db, 'requests'), where('createdBy', '==', email))),
+  ]);
+  const covered = requests.docs.map(row => row.data() as AttendanceRequest).filter(request =>
+    request.status === 'Đã duyệt' && (request.type === 'Nghỉ phép' || request.type === 'Công tác'));
+  const saved = settings.data() as Partial<Schedule> | undefined;
+  const schedule: Schedule = { ...defaultSchedule, ...saved, days: { ...defaultSchedule.days, ...saved?.days } };
+  const recorded = new Set(records.docs.map(row => row.get('date') as string));
+  let streak = 0;
+  for (let offset = 1; offset <= lookback; offset++) {
+    const day = shiftDay(today, -offset);
+    if (recorded.has(day)) return streak;
+    const onApprovedLeave = covered.some(request => request.from <= day && (request.to || request.from) >= day);
+    if (!onApprovedLeave && dayWeight(day, schedule) > 0) streak++;
+  }
+  return 0;
 }
 
 export function watchAttendance(email: string, admin: boolean, onData: (data: AttendanceData) => void, onError: () => void,

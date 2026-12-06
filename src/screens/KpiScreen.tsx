@@ -161,7 +161,7 @@ function KpiCard({ row, label, legacy }: { row: KpiRow; label: string; legacy: b
 const useStyles = createThemedStyles(colors => StyleSheet.create({
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'flex-start' },
   filter: { flexGrow: 1, flexBasis: 125 },
-  rulesFrame: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 22, borderColor: '#000000' },
+  rulesFrame: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 9, borderColor: colors.line, backgroundColor: colors.paper },
   rulesExpanded: { alignSelf: 'stretch' },
   rulesButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14 },
   rulesContent: { paddingHorizontal: 14, paddingBottom: 14, gap: 12 },

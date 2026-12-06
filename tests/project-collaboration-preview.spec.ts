@@ -267,9 +267,10 @@ test('Cấp và thu hồi quyền xem trao đổi và tệp trong popup chỉnh 
     await page.getByRole('button', { name: 'Đăng nhập quản trị (mô phỏng)' }).click();
     await page.getByRole('button', { name: 'Mở menu' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cài đặt', exact: true }).click();
-    await page.getByRole('tab', { name: 'Tài khoản', exact: true }).click();
-    const account = page.getByRole('button', { name: /Nhân viên demo/ });
-    const editor = page.getByRole('dialog', { name: 'Chỉnh sửa tài khoản', exact: true });
+    await page.getByRole('tab', { name: 'Phân quyền', exact: true }).click();
+    await page.getByRole('button', { name: 'Theo tài khoản', exact: true }).click();
+    const account = page.getByRole('button', { name: 'Phân quyền Nhân viên demo', exact: true });
+    const editor = page.getByRole('dialog', { name: 'Phân quyền Nhân viên demo', exact: true });
     const permissions = page.getByRole('region', { name: 'Xem trao đổi và tệp dự án', exact: true });
     await expect(permissions).toHaveCount(0);
 
@@ -285,7 +286,7 @@ test('Cấp và thu hồi quyền xem trao đổi và tệp trong popup chỉnh 
       await toggle.click();
       await expect(toggle).toHaveAttribute('aria-checked', String(!checked));
       await expect(postButton).toHaveCount(checked ? 1 : 0);
-      await editor.getByRole('button', { name: 'Lưu cài đặt' }).click();
+      await editor.getByRole('button', { name: 'Lưu phân quyền' }).click();
       await expect(editor).toBeHidden();
       await expect(postButton).toHaveCount(checked ? 0 : 1);
     }

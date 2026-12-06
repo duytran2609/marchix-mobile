@@ -1,8 +1,7 @@
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, runTransaction, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, runTransaction, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../../services/firebase/firebase';
 import { todayInVietnam } from '../tasks/taskDates';
 import type { WorkdayWeight } from '../attendance/attendance';
-import { grants } from './adminSettingsFields';
 import type { AdminSettingsTab, FieldValues } from './adminSettingsFields';
 
 export type SettingsRow = { id: string; data: Record<string, unknown> };
@@ -46,23 +45,52 @@ export async function saveSettings(tab: DocumentTab, values: FieldValues, email:
 
 export const protectedOwner = 'dungnlt.ops@gmail.com';
 
-export async function saveMember(values: FieldValues, currentEmail: string,
-  projectAccess: ReadonlyMap<string, boolean>, id?: string) {
+const unique = (items: readonly string[]) => [...new Set(items)];
+
+/** Grants the account was given directly; legacy accounts without `ownGrants` treat all stored grants as direct. */
+export function ownGrantsOf(data: Record<string, unknown> | undefined): string[] {
+  const own = data?.ownGrants ?? data?.grants;
+  return Array.isArray(own) ? own.filter((grant): grant is string => typeof grant === 'string') : [];
+}
+
+export function roleGrantsOf(data: Record<string, unknown> | undefined, role: unknown): string[] {
+  const roles = data?.roles as Record<string, unknown> | undefined;
+  const list = role === 'staff' ? roles?.staff : undefined;
+  return Array.isArray(list) ? list.filter((grant): grant is string => typeof grant === 'string') : [];
+}
+
+export async function saveMember(values: FieldValues, currentEmail: string, id?: string) {
   const email = id ?? String(values.email).toLowerCase();
   if (!id && !/^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(email)) throw new Error('Email không hợp lệ.');
   const ref = doc(db, 'members', email);
   await runTransaction(db, async transaction => {
     const snapshot = await transaction.get(ref);
+    const permissions = await transaction.get(doc(db, 'settings', 'permissions'));
     if (!id && snapshot.exists()) throw new Error('Email đã tồn tại. Mở tài khoản hiện có để chỉnh sửa.');
     if (id && !snapshot.exists()) throw new Error('Tài khoản đã thay đổi. Hãy tải lại danh sách.');
     const protectedAccounts = [protectedOwner, currentEmail];
     const protectedAccount = protectedAccounts.includes(email) || protectedAccounts.includes(snapshot.get('email'));
+    const role = protectedAccount ? 'admin' : values.role;
+    const ownGrants = ownGrantsOf(snapshot.data());
     const access = {
-      role: protectedAccount ? 'admin' : values.role, enabled: protectedAccount || values.enabled,
-      grants: Object.keys(grants).filter(key => values[key]),
+      role, enabled: protectedAccount || values.enabled, ownGrants,
+      grants: unique([...ownGrants, ...roleGrantsOf(permissions.data(), role)]),
     };
+    if (id) transaction.update(ref, access);
+    else transaction.set(ref, { name: values.name, email, ...access });
+  });
+}
+
+export async function saveMemberPermissions(email: string, ownGrants: readonly string[],
+  projectAccess: ReadonlyMap<string, boolean>) {
+  const ref = doc(db, 'members', email);
+  await runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(ref);
+    const permissions = await transaction.get(doc(db, 'settings', 'permissions'));
+    if (!snapshot.exists()) throw new Error('Tài khoản đã thay đổi. Hãy tải lại danh sách.');
+    const role = snapshot.get('role');
     const projectChanges = new Map<string, { view?: boolean; files?: boolean }>();
-    if (access.role !== 'admin') {
+    if (role !== 'admin') {
       for (const [key, checked] of projectAccess) {
         const files = key.endsWith('::files');
         const projectId = files ? key.slice(0, -'::files'.length) : key;
@@ -95,9 +123,26 @@ export async function saveMember(values: FieldValues, currentEmail: string,
       }
       if (Object.keys(update).length) transaction.update(project.ref, update);
     }
-    if (id) transaction.update(ref, access);
-    else transaction.set(ref, { name: values.name, email, ...access });
+    const own = unique(ownGrants);
+    transaction.update(ref, { ownGrants: own, grants: unique([...own, ...roleGrantsOf(permissions.data(), role)]) });
   });
+}
+
+/** Saves the default grants of the staff role and copies them onto every staff account's effective grants. */
+export async function saveRolePermissions(email: string, staffGrants: readonly string[]) {
+  const roleGrants = unique(staffGrants);
+  await setDoc(doc(db, 'settings', 'permissions'), {
+    roles: { staff: roleGrants }, updatedBy: email, updatedAt: new Date().toISOString(),
+  });
+  const members = (await getDocs(collection(db, 'members'))).docs.filter(row => row.get('role') === 'staff');
+  for (let start = 0; start < members.length; start += 400) {
+    const batch = writeBatch(db);
+    for (const row of members.slice(start, start + 400)) {
+      const own = ownGrantsOf(row.data());
+      batch.update(row.ref, { ownGrants: own, grants: unique([...own, ...roleGrants]) });
+    }
+    await batch.commit();
+  }
 }
 
 export async function saveRecurring(values: FieldValues, id?: string) {
