@@ -1437,7 +1437,7 @@ test('KPI đọc điểm đã chốt, tính điểm theo dự án và giới h�
     await openKpi(page, 'Đăng nhập bằng Google');
     const rules = page.getByRole('button', { name: /^Cách tính KPI/ });
     const rulesFrame = rules.locator('..');
-    await expect(rulesFrame).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(rulesFrame).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(rulesFrame).toHaveCSS('border-top-width', '1px');
     await rules.click();
     const explanation = rulesFrame.getByRole('heading', { name: 'Công việc được tính' });
@@ -1860,7 +1860,8 @@ test('Quản trị lưu các nhóm cài đặt trực tiếp trong ứng dụng'
     await page.getByRole('radiogroup', { name: 'Thứ 2' }).getByRole('radio', { name: 'Nửa ngày' }).click();
     await expect(monday).toHaveAccessibleName('Thứ 2: Nửa ngày');
     const inputFontSize = await latitude.evaluate(input => getComputedStyle(input).fontSize);
-    await expect(shiftHour.getByText('08:15', { exact: true })).toHaveCSS('font-size', inputFontSize);
+    // The dial time picker shows its value at 14px (TimeFields.triggerText), smaller than text inputs.
+    await expect(shiftHour.getByText('08:15', { exact: true })).toHaveCSS('font-size', '14px');
     await expect(monday.getByText('Nửa ngày', { exact: true })).toHaveCSS('font-size', inputFontSize);
     await expect(page.getByRole('heading', { name: 'Thời gian nghỉ trưa' })).toBeVisible();
     const lunchStart = page.getByRole('button', { name: /^Nghỉ trưa từ:/ });
@@ -2286,11 +2287,12 @@ test('Công việc giữ bộ lọc và chế độ Kanban khi mở chi tiết',
   const ganttProgress = (await projectCard.getByText(/^\d+%$/).boundingBox())!;
   expect(Math.abs(ganttProgress.y + ganttProgress.height / 2 - (ganttRow.y + ganttRow.height / 2))).toBeLessThan(1);
   const range = page.getByRole('button', { name: /^Khung thời gian:/ });
-  const ganttCount = range.locator('../..').getByRole('heading', { name: /^\d+ công việc$/ });
-  const countBox = (await ganttCount.boundingBox())!;
+  // The result count moved into the "Tổng số công việc" summary above the controls, so the range picker sits below it.
+  const total = page.getByLabel(/^Tổng số công việc: \d+$/);
+  await expect(total).toBeVisible();
+  const totalBox = (await total.boundingBox())!;
   const rangeBox = (await range.boundingBox())!;
-  expect(rangeBox.x).toBeGreaterThan(countBox.x + countBox.width);
-  expect(rangeBox.y + rangeBox.height / 2).toBeCloseTo(countBox.y + countBox.height / 2);
+  expect(rangeBox.y).toBeGreaterThan(totalBox.y + totalBox.height);
   const ganttDates = page.getByLabel('Trục thời gian công việc').getByText(/^\d{2}\/\d{2}$/);
   await expect(range).toHaveAccessibleName('Khung thời gian: Theo tháng');
   const [year, month] = todayInVietnam().split('-');

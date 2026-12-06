@@ -124,7 +124,10 @@ export async function saveMemberPermissions(email: string, ownGrants: readonly s
       if (Object.keys(update).length) transaction.update(project.ref, update);
     }
     const own = unique(ownGrants);
-    transaction.update(ref, { ownGrants: own, grants: unique([...own, ...roleGrantsOf(permissions.data(), role)]) });
+    transaction.update(ref, {
+      enabled: snapshot.get('enabled') !== false, // The member rules require an explicit boolean; legacy accounts omit it.
+      ownGrants: own, grants: unique([...own, ...roleGrantsOf(permissions.data(), role)]),
+    });
   });
 }
 
@@ -139,7 +142,7 @@ export async function saveRolePermissions(email: string, staffGrants: readonly s
     const batch = writeBatch(db);
     for (const row of members.slice(start, start + 400)) {
       const own = ownGrantsOf(row.data());
-      batch.update(row.ref, { ownGrants: own, grants: unique([...own, ...roleGrants]) });
+      batch.update(row.ref, { enabled: row.get('enabled') !== false, ownGrants: own, grants: unique([...own, ...roleGrants]) });
     }
     await batch.commit();
   }

@@ -9,7 +9,9 @@
 # Usage:  powershell -ExecutionPolicy Bypass -File scripts\build-pilot-apk.ps1
 param(
   [string]$ToolchainDir = (Join-Path $PSScriptRoot '..\.expo\android-lan'),
-  [string]$SigningProperties = (Join-Path $env:USERPROFILE '.marhub-signing\pilot-signing.properties')
+  [string]$SigningProperties = (Join-Path $env:USERPROFILE '.marhub-signing\pilot-signing.properties'),
+  # By default Gradle runs offline from the local cache. Pass -Online when the cache lacks a plugin or dependency.
+  [switch]$Online
 )
 # Native tools write warnings to stderr; Windows PowerShell 5.1 would treat them as fatal under 'Stop'.
 $ErrorActionPreference = 'Continue'
@@ -50,12 +52,13 @@ Assert-Step 'expo prebuild'
 
 # Long native object paths are kept under MAX_PATH by CMAKE_OBJECT_PATH_MAX (app.config.js).
 try {
-  $env:EXPO_OFFLINE = '1'
+  if (-not $Online) { $env:EXPO_OFFLINE = '1' }
   $env:JAVA_TOOL_OPTIONS = '-XX:ActiveProcessorCount=2 -XX:+UseSerialGC -Xss512k'
   Set-Location "$repo\android"
-  $flags = @('--offline', '--console=plain', '--max-workers=1', '--no-parallel', '--no-daemon',
+  $flags = @('--console=plain', '--max-workers=1', '--no-parallel', '--no-daemon',
     '-Pkotlin.compiler.execution.strategy=in-process', '-Dorg.gradle.jvmargs=-Xmx768m -XX:MaxMetaspaceSize=512m',
     '-Pandroid.enableMinifyInReleaseBuilds=false', '-PreactNativeArchitectures=arm64-v8a')
+  if (-not $Online) { $flags = @('--offline') + $flags }
   & ./gradlew.bat @flags ':app:configureCMakeRelWithDebInfo[arm64-v8a]'
   Assert-Step 'CMake configure'
   $ninja = Get-ChildItem 'app/.cxx/RelWithDebInfo/*/arm64-v8a/build.ninja' |
